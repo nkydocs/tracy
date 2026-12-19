@@ -170,12 +170,34 @@ export interface WorkspaceState {
   } | null;
 }
 
+export type LangCode = 'en' | 'hinglish' | 'hi';
+
+export interface AppSettings {
+  appName: string;
+  tagline: string;
+  version: string;
+  defaultLang: LangCode;
+  enableVoice: boolean;
+  autoSendVoice: boolean;
+  enableTts: boolean;
+  realtimeTranslate: boolean;
+  showLangSwitcher: boolean;
+  showEngineBadge: boolean;
+  showThemeToggle: boolean;
+  showAdminButton: boolean;
+  showQuickFab: boolean;
+  showBottomBadges: boolean;
+  speechLocale: string; // 'en-IN' | 'hi-IN' | 'en-US'
+  currency: string;
+}
+
 export interface AnalysisMeta {
   engine: 'gemini' | 'local';
   model: string;
   geminiConfigured: boolean;
   dbConnected: boolean;
   storageMode: 'mysql' | 'json';
+  settings?: AppSettings;
 }
 
 export type TabKey = 'vault' | 'reflect' | 'ask' | 'plan' | 'story';
@@ -188,4 +210,5 @@ export type DrawerMode =
   | { type: 'source'; source: SourceDocument }
   | { type: 'privacy'; snapshot: RedactedStorySnapshot }
   | { type: 'plan_item'; item?: PlanItem; defaultQuarter?: 'Q1' | 'Q2' | 'Q3' | 'Q4' }
+  | { type: 'voice'; autoStart?: boolean }
   | { type: 'quick_actions' };

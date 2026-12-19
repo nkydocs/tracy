@@ -135,6 +135,31 @@ function permsFor(role) {
 function maskKey(k) {
   return !k ? '' : k.length <= 8 ? '••••' : `${k.slice(0, 4)}••••${k.slice(-4)}`;
 }
+function defaultAppSettings() {
+  return {
+    appName: 'Tracy',
+    tagline: 'Year-in-Review Analyst',
+    version: '2.0.0',
+    defaultLang: 'en',
+    enableVoice: true,
+    autoSendVoice: true,
+    enableTts: true,
+    realtimeTranslate: true,
+    showLangSwitcher: true,
+    showEngineBadge: true,
+    showThemeToggle: true,
+    showAdminButton: true,
+    showQuickFab: true,
+    showBottomBadges: true,
+    speechLocale: 'en-IN',
+    currency: '₹',
+  };
+}
+function langInstruction(lang) {
+  if (lang === 'hi') return 'Respond strictly in simple, natural Hindi (Devanagari script). Keep filenames/citations in English.';
+  if (lang === 'hinglish') return 'Respond strictly in natural Hinglish (conversational Hindi written in Roman English letters mixed with English terms). Keep filenames/citations exact.';
+  return 'Respond clearly in concise, warm English.';
+}
 function configView(priv) {
   return {
     hasApiKey: Boolean(priv.apiKey),
@@ -145,6 +170,7 @@ function configView(priv) {
     allowPublicDemo: true,
     defaultCurrency: priv.defaultCurrency,
     customBlockedTerms: priv.customBlockedTerms || [],
+    appSettings: { ...defaultAppSettings(), ...(priv.appSettings || {}) },
     availableModels: AVAILABLE_MODELS,
   };
 }
@@ -155,6 +181,7 @@ function metaOf(priv) {
     geminiConfigured: Boolean(priv.apiKey),
     dbConnected: false,
     storageMode: 'json',
+    settings: { ...defaultAppSettings(), ...(priv.appSettings || {}) },
   };
 }
 function dbStatus(s) {
@@ -207,40 +234,115 @@ async function callGemini({ apiKey, model, apiRevision, systemInstruction, input
   return { ok: true, status: res.status, latencyMs, text: extractText(data) };
 }
 
-function localAnswer(question, ws) {
+function findMatchingCitations(question, ws) {
+  const q = String(question || '').toLowerCase();
+  const synonyms = {
+    'this month': ['2026-12', 'dec', 'december', '2026-11', 'nov'],
+    'is mahine': ['2026-12', 'dec', 'december', '2026-11', 'nov'],
+    'इस महीने': ['2026-12', 'dec', 'december', '2026-11', 'nov'],
+    kharch: ['csv', 'amount', 'spend', '₹', 'inr', 'saas', 'cost'],
+    'खर्च': ['csv', 'amount', 'spend', '₹', 'inr', 'saas', 'cost'],
+    spend: ['csv', 'amount', 'spend', '₹', 'inr', 'saas'],
+    budget: ['csv', 'amount', 'spend', 'saas'],
+    meeting: ['ics', 'call', 'sync', 'calendar', 'late'],
+    'मीटिंग': ['ics', 'call', 'sync', 'calendar', 'late'],
+    drain: ['late', 'burnout', 'coffee', 'hotfix', '2026-09', '2026-03'],
+    november: ['nov', '2026-11', 'thin', 'missing'],
+    december: ['dec', '2026-12'],
+    march: ['mar', '2026-03'],
+    april: ['apr', '2026-04'],
+    may: ['may', '2026-05'],
+    september: ['sep', '2026-09'],
+    october: ['oct', '2026-10'],
+  };
+  const termSet = new Set();
+  for (const [k, vals] of Object.entries(synonyms)) {
+    if (q.includes(k)) vals.forEach((v) => termSet.add(v));
+  }
+  const stop = new Set(['what', 'went', 'this', 'with', 'that', 'from', 'have', 'about', 'month', 'were', 'your', 'mera', 'mere', 'kya', 'hua']);
+  for (const w of q.split(/[^\p{L}\p{N}]+/u)) {
+    if (w.length > 3 && !stop.has(w)) termSet.add(w);
+  }
+  const terms = [...termSet];
+  const scored = [];
+  for (const src of ws.sources || []) {
+    if (src.isPrivate) continue;
+    const lines = String(src.content || '').split('\n');
+    const nameL = String(src.name || '').toLowerCase();
+    lines.forEach((line, idx) => {
+      const t = line.trim();
+      if (!t || /\[PRIVATE\]|#private/i.test(t)) return;
+      const hay = `${t} ${nameL}`.toLowerCase();
+      let score = 0;
+      for (const term of terms) {
+        if (hay.includes(term)) score += 2;
+      }
+      if (score > 0) {
+        const dm = t.match(/(20\d{2}-\d{2}-\d{2})/);
+        scored.push({
+          score,
+          citation: {
+            id: `fc-${src.id}-${idx + 1}`,
+            sourceId: src.id,
+            sourceName: src.name,
+            lineStart: idx + 1,
+            lineEnd: idx + 1,
+            date: dm ? dm[1] : '',
+            quote: t.slice(0, 170),
+          },
+        });
+      }
+    });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const out = scored.slice(0, 3).map((s) => s.citation);
+  if (out.length) return out;
+  return (ws.insights || []).flatMap((i) => i.citations || []).slice(0, 2);
+}
+
+function localAnswer(question, ws, lang = 'en') {
   const q = question.toLowerCase();
   const monthly = ws.monthly || [];
   const drained = [...monthly].filter((m) => !m.thinEvidence).sort((a, b) => a.energy - b.energy);
   const thinMonths = monthly.filter((m) => m.thinEvidence).map((m) => m.month);
   const pushbacks = (ws.insights || []).filter((i) => i.pushbackStatus !== 'none');
-  const allCites = (ws.insights || []).flatMap((i) => i.citations || []);
-  const pick = (terms) => {
-    const m = allCites.filter((c) => terms.some((t) => (c.quote + ' ' + c.date + ' ' + c.sourceName).toLowerCase().includes(t)));
-    return (m.length ? m : allCites).slice(0, 3);
-  };
-  if (/drain|worst|burnout|exhaust/.test(q)) {
+  const found = findMatchingCitations(question, ws);
+  const lead = found[0];
+
+  if (/drain|worst|burnout|exhaust|tiring|thak|थक|मुश्किल/.test(q)) {
     const m1 = drained[0];
     const m2 = drained[1];
+    const text =
+      lang === 'hi'
+        ? `सबसे ज़्यादा थकाने वाले महीने **${m1?.month}** (ऊर्जा ${m1?.energy}/100, भार ${m1?.load}/100) और **${m2?.month}** (ऊर्जा ${m2?.energy}/100) रहे। देर रात की मीटिंग और अचानक बढ़े काम से तनाव और खर्च बढ़ा।`
+        : lang === 'hinglish'
+        ? `Sabse draining months **${m1?.month}** (energy ${m1?.energy}/100, load ${m1?.load}/100) aur **${m2?.month}** (energy ${m2?.energy}/100) rahe. Late-night meetings aur scope creep se energy giri aur stress spend badha.`
+        : `Your **most draining months** were **${m1?.month}** (energy ${m1?.energy}/100, load ${m1?.load}/100, ${m1?.meetings} meetings) and **${m2?.month}** (energy ${m2?.energy}/100, load ${m2?.load}/100).\n\nWhy: Late-night meetings overlapped with scope creep and stress spend (${ws.currency}${m1?.spend?.toLocaleString('en-IN') || 0} in ${m1?.month}).${
+            pushbacks.length ? `\n\n*Noting your ${pushbacks.length} saved pushback(s) in current context.*` : ''
+          }`;
     return {
-      text: `Your **most draining months** were **${m1?.month}** (energy ${m1?.energy}/100, load ${m1?.load}/100, ${m1?.meetings} meetings) and **${m2?.month}** (energy ${m2?.energy}/100, load ${m2?.load}/100).\n\nWhy: Late-night meetings overlapped with scope creep and stress spend (${ws.currency}${m1?.spend?.toLocaleString('en-IN') || 0} in ${m1?.month}).${
-        pushbacks.length ? `\n\n*Noting your ${pushbacks.length} saved pushback(s) in current context.*` : ''
-      }`,
-      citations: pick([m1?.month?.toLowerCase() || 'sep', 'late', 'coffee', '2026-09']),
+      text,
+      citations: found,
       thinWarning: thinMonths.length ? `${thinMonths.join(', ')} has thin evidence and is excluded from worst-month ranking.` : undefined,
     };
   }
-  if (/thin|weak|missing|gap/.test(q)) {
+  if (/thin|weak|missing|gap|कम|अधूरा/.test(q)) {
+    const prefix = lang === 'hi' ? 'जहाँ मेरे पास **सबूत कम हैं**:\n\n' : lang === 'hinglish' ? 'Jahan evidence **weak hai**:\n\n' : 'Where my evidence is **honestly weakest**:\n\n';
     return {
-      text: `Where my evidence is **honestly weakest**:\n\n${(ws.thinFlags || []).map((f) => `• **${f.area}:** ${f.reason}`).join('\n')}`,
+      text: `${prefix}${(ws.thinFlags || []).map((f) => `• **${f.area}:** ${f.reason}`).join('\n')}`,
       citations: [],
       thinWarning: 'Flagged proactively so Tracy avoids inventing missing months.',
     };
   }
-  const words = q.split(/\W+/).filter((w) => w.length > 3);
-  const matched = pick(words);
+  const text =
+    lang === 'hi'
+      ? `आपकी ${ws.sources?.length || 0} फ़ाइलों में **"${question}"** के लिए सबसे सटीक लाइन **${lead?.sourceName || 'logs'}:${lead?.lineStart || 1}** पर मिली — "${lead?.quote || ws.headlineSummary}"।`
+      : lang === 'hinglish'
+      ? `Aapki ${ws.sources?.length || 0} files me **"${question}"** ke liye best match **${lead?.sourceName || 'logs'}:${lead?.lineStart || 1}** par mila — "${lead?.quote || ws.headlineSummary}".`
+      : `Across your ${ws.sources?.length || 0} files for **"${question}"**, the closest matching line is **${lead?.sourceName || 'your records'}:${lead?.lineStart || 1}** — "${lead?.quote || ws.headlineSummary}".`;
   return {
-    text: `Across your ${ws.sources?.length || 0} files for **"${question}"**: strongest anchor is **${matched[0]?.sourceName || 'your records'}** — "${matched[0]?.quote || ws.headlineSummary}".`,
-    citations: matched,
+    text,
+    citations: found,
     thinWarning: thinMonths.length ? `Note: ${thinMonths.join(', ')} evidence is thin.` : undefined,
   };
 }
@@ -343,28 +445,48 @@ const server = http.createServer((req, res) => {
       }
 
       if (action === 'ai.ask') {
-        const local = localAnswer(String(body.question || ''), body.workspace);
+        const lang = ['en', 'hinglish', 'hi'].includes(body.lang) ? body.lang : (priv.appSettings?.defaultLang || 'en');
+        const local = localAnswer(String(body.question || ''), body.workspace, lang);
         if (priv.apiKey) {
+          const rule = langInstruction(lang);
           const r = await callGemini({
             apiKey: priv.apiKey,
             model: priv.model,
             apiRevision: priv.apiRevision,
-            systemInstruction: priv.systemPrompt,
-            input: `Question: ${body.question}\n\nSources:\n${evidenceText(body.workspace)}\n\nAnswer concisely citing filenames & lines.`,
+            systemInstruction: `${priv.systemPrompt}\n${rule}`,
+            input: `Question: ${body.question}\nLanguage rule: ${rule}\n\nSources:\n${evidenceText(body.workspace)}\n\nAnswer concisely in 2-4 crisp sentences citing exact filenames and line numbers.`,
           });
           if (r.ok) {
-            audit(s, 'ai.ask', priv.model, 'ok', r.latencyMs, String(body.question).slice(0, 50));
+            audit(s, 'ai.ask', priv.model, 'ok', r.latencyMs, `[${lang}] ${String(body.question).slice(0, 45)}`);
             return ok(res, {
-              message: { id: `msg-a-${Date.now()}`, role: 'assistant', text: r.text, citations: local.citations, thinWarning: local.thinWarning, engine: `Gemini Live · ${priv.model}`, createdAt: new Date().toISOString() },
+              message: { id: `msg-a-${Date.now()}`, role: 'assistant', text: r.text, citations: local.citations, thinWarning: local.thinWarning, engine: `Gemini Live · ${priv.model} · ${lang.toUpperCase()}`, createdAt: new Date().toISOString() },
               meta: metaOf(priv),
             });
           }
         }
-        audit(s, 'ai.ask', 'local', 'ok', 7, String(body.question).slice(0, 50));
+        audit(s, 'ai.ask', 'local', 'ok', 7, `[${lang}] ${String(body.question).slice(0, 45)}`);
         return ok(res, {
-          message: { id: `msg-a-${Date.now()}`, role: 'assistant', text: local.text, citations: local.citations, thinWarning: local.thinWarning, engine: 'Tracy Citation Engine', createdAt: new Date().toISOString() },
+          message: { id: `msg-a-${Date.now()}`, role: 'assistant', text: local.text, citations: local.citations, thinWarning: local.thinWarning, engine: `Tracy Citation Engine · ${lang.toUpperCase()}`, createdAt: new Date().toISOString() },
           meta: metaOf(priv),
         });
+      }
+
+      if (action === 'ai.translate') {
+        const text = String(body.text || '').trim();
+        const target = ['en', 'hinglish', 'hi'].includes(body.targetLang) ? body.targetLang : 'hinglish';
+        if (!text) return bad(res, 'Missing text.');
+        if (priv.apiKey) {
+          const rule = langInstruction(target);
+          const r = await callGemini({
+            apiKey: priv.apiKey,
+            model: priv.model,
+            apiRevision: priv.apiRevision,
+            systemInstruction: `You are a realtime translator. ${rule} Output ONLY the translated text preserving markdown bolding and filenames.`,
+            input: text,
+          });
+          if (r.ok && r.text) return ok(res, { text: r.text, engine: `Gemini Live (${target})` });
+        }
+        return ok(res, { text, engine: 'original' });
       }
 
       if (action === 'story.publish') {
@@ -399,6 +521,9 @@ const server = http.createServer((req, res) => {
           if (typeof body.systemPrompt === 'string') priv.systemPrompt = body.systemPrompt;
           if (body.defaultCurrency) priv.defaultCurrency = body.defaultCurrency;
           if (Array.isArray(body.customBlockedTerms)) priv.customBlockedTerms = body.customBlockedTerms;
+          if (body.appSettings && typeof body.appSettings === 'object') {
+            priv.appSettings = { ...defaultAppSettings(), ...(priv.appSettings || {}), ...body.appSettings };
+          }
           docSet(s, 'config', 'configPrivate', priv);
           audit(s, 'admin.configSave', priv.model, 'ok', 2, 'Updated settings');
           return ok(res, { config: configView(priv), db: dbStatus(s) });

@@ -100,8 +100,40 @@ function mask_key(string $k): string
     return strlen($k) <= 8 ? '••••' : substr($k, 0, 4) . '••••' . substr($k, -4);
 }
 
+function default_app_settings(): array
+{
+    return [
+        'appName' => 'Tracy',
+        'tagline' => 'Year-in-Review Analyst',
+        'version' => '2.0.0',
+        'defaultLang' => 'en',
+        'enableVoice' => true,
+        'autoSendVoice' => true,
+        'enableTts' => true,
+        'realtimeTranslate' => true,
+        'showLangSwitcher' => true,
+        'showEngineBadge' => true,
+        'showThemeToggle' => true,
+        'showAdminButton' => true,
+        'showQuickFab' => true,
+        'showBottomBadges' => true,
+        'speechLocale' => 'en-IN',
+        'currency' => '₹',
+    ];
+}
+
+function lang_instruction(string $lang): string
+{
+    return match ($lang) {
+        'hi' => 'Respond strictly in simple, natural Hindi (Devanagari script). Keep filenames/citations in English.',
+        'hinglish' => 'Respond strictly in natural Hinglish (conversational Hindi written in Roman English letters mixed with English terms). Keep filenames/citations exact.',
+        default => 'Respond clearly in concise, warm English.',
+    };
+}
+
 function config_view(array $priv, array $models): array
 {
+    $settings = array_merge(default_app_settings(), is_array($priv['appSettings'] ?? null) ? $priv['appSettings'] : []);
     return [
         'hasApiKey' => !empty($priv['apiKey']),
         'apiKeyMasked' => mask_key((string)($priv['apiKey'] ?? '')),
@@ -111,18 +143,21 @@ function config_view(array $priv, array $models): array
         'allowPublicDemo' => (bool)($priv['allowPublicDemo'] ?? true),
         'defaultCurrency' => $priv['defaultCurrency'] ?? '₹',
         'customBlockedTerms' => array_values($priv['customBlockedTerms'] ?? []),
+        'appSettings' => $settings,
         'availableModels' => $models,
     ];
 }
 
 function meta_of(array $priv, ?PDO $pdo): array
 {
+    $settings = array_merge(default_app_settings(), is_array($priv['appSettings'] ?? null) ? $priv['appSettings'] : []);
     return [
         'engine' => !empty($priv['apiKey']) ? 'gemini' : 'local',
         'model' => $priv['model'] ?? 'gemini-4-hydrogen',
         'geminiConfigured' => !empty($priv['apiKey']),
         'dbConnected' => $pdo !== null,
         'storageMode' => $pdo ? 'mysql' : 'json',
+        'settings' => $settings,
     ];
 }
 
@@ -217,53 +252,121 @@ function evidence_text(array $ws): string
     return implode("\n\n", $out);
 }
 
-function local_answer(string $question, array $ws): array
+function find_matching_citations(string $question, array $ws): array
 {
-    $q = strtolower($question);
+    $q = mb_strtolower($question);
+    $synonyms = [
+        'this month' => ['2026-12', 'dec', 'december', '2026-11', 'nov'],
+        'is mahine' => ['2026-12', 'dec', 'december', '2026-11', 'nov'],
+        'इस महीने' => ['2026-12', 'dec', 'december', '2026-11', 'nov'],
+        'kharch' => ['csv', 'amount', 'spend', '₹', 'inr', 'saas', 'cost'],
+        'खर्च' => ['csv', 'amount', 'spend', '₹', 'inr', 'saas', 'cost'],
+        'spend' => ['csv', 'amount', 'spend', '₹', 'inr', 'saas'],
+        'meeting' => ['ics', 'call', 'sync', 'calendar', 'late'],
+        'मीटिंग' => ['ics', 'call', 'sync', 'calendar', 'late'],
+        'drain' => ['late', 'burnout', 'coffee', 'hotfix', '2026-09', '2026-03'],
+        'november' => ['nov', '2026-11', 'thin', 'missing'],
+        'december' => ['dec', '2026-12'],
+        'march' => ['mar', '2026-03'],
+        'april' => ['apr', '2026-04'],
+        'may' => ['may', '2026-05'],
+        'september' => ['sep', '2026-09'],
+        'october' => ['oct', '2026-10'],
+    ];
+    $terms = [];
+    foreach ($synonyms as $k => $vals) {
+        if (mb_strpos($q, $k) !== false) $terms = array_merge($terms, $vals);
+    }
+    foreach (preg_split('/\W+/u', $q) ?: [] as $w) {
+        if (mb_strlen($w) > 3 && !in_array($w, ['what', 'went', 'this', 'with', 'that', 'from', 'have', 'about', 'month', 'were', 'your'], true)) {
+            $terms[] = $w;
+        }
+    }
+    $terms = array_values(array_unique($terms));
+    $scored = [];
+    foreach (($ws['sources'] ?? []) as $src) {
+        if (!empty($src['isPrivate'])) continue;
+        $lines = explode("\n", (string)($src['content'] ?? ''));
+        $nameLower = mb_strtolower((string)($src['name'] ?? ''));
+        foreach ($lines as $idx => $line) {
+            $trim = trim($line);
+            if ($trim === '' || stripos($trim, '[PRIVATE]') !== false || stripos($trim, '#private') !== false) continue;
+            $hay = mb_strtolower($trim . ' ' . $nameLower);
+            $score = 0;
+            foreach ($terms as $t) {
+                if ($t !== '' && mb_strpos($hay, $t) !== false) $score += 2;
+            }
+            if ($score > 0) {
+                $date = '';
+                if (preg_match('/(20\d{2}-\d{2}-\d{2})/', $trim, $dm)) $date = $dm[1];
+                $scored[] = [
+                    'score' => $score,
+                    'citation' => [
+                        'id' => 'fc-' . $src['id'] . '-' . ($idx + 1),
+                        'sourceId' => $src['id'],
+                        'sourceName' => $src['name'],
+                        'lineStart' => $idx + 1,
+                        'lineEnd' => $idx + 1,
+                        'date' => $date,
+                        'quote' => mb_substr($trim, 0, 170),
+                    ],
+                ];
+            }
+        }
+    }
+    usort($scored, fn($a, $b) => $b['score'] <=> $a['score']);
+    $out = array_map(fn($x) => $x['citation'], array_slice($scored, 0, 3));
+    if (count($out) === 0) {
+        foreach (($ws['insights'] ?? []) as $i) {
+            foreach (($i['citations'] ?? []) as $c) {
+                $out[] = $c;
+                if (count($out) >= 2) break 2;
+            }
+        }
+    }
+    return $out;
+}
+
+function local_answer(string $question, array $ws, string $lang = 'en'): array
+{
+    $q = mb_strtolower($question);
     $monthly = $ws['monthly'] ?? [];
     $nonThin = array_values(array_filter($monthly, fn($m) => empty($m['thinEvidence'])));
     usort($nonThin, fn($a, $b) => ($a['energy'] ?? 0) <=> ($b['energy'] ?? 0));
     $m1 = $nonThin[0] ?? null;
     $m2 = $nonThin[1] ?? null;
     $thinMonths = array_map(fn($m) => $m['month'], array_filter($monthly, fn($m) => !empty($m['thinEvidence'])));
-    $allCites = [];
-    foreach (($ws['insights'] ?? []) as $i) foreach (($i['citations'] ?? []) as $c) $allCites[] = $c;
-    $pick = function (array $terms) use ($allCites): array {
-        $m = array_values(array_filter($allCites, function ($c) use ($terms) {
-            $h = strtolower(($c['quote'] ?? '') . ' ' . ($c['date'] ?? '') . ' ' . ($c['sourceName'] ?? ''));
-            foreach ($terms as $t) if ($t !== '' && str_contains($h, $t)) return true;
-            return false;
-        }));
-        return array_slice(count($m) ? $m : $allCites, 0, 3);
-    };
+    $found = find_matching_citations($question, $ws);
+    $lead = $found[0] ?? null;
 
-    if (preg_match('/drain|worst|burnout|exhaust/', $q)) {
+    if (preg_match('/drain|worst|burnout|exhaust|tiring|thak|थक|मुश्किल/u', $q)) {
+        $text = match ($lang) {
+            'hi' => sprintf("सबसे ज़्यादा थकाने वाले महीने **%s** (ऊर्जा %d/100, भार %d/100) और **%s** (ऊर्जा %d/100) रहे। देर रात की मीटिंग और अचानक बढ़े काम से खर्च भी बढ़ा।", $m1['month'] ?? 'Sep', $m1['energy'] ?? 0, $m1['load'] ?? 0, $m2['month'] ?? 'Mar', $m2['energy'] ?? 0),
+            'hinglish' => sprintf("Sabse draining months **%s** (energy %d/100, load %d/100) aur **%s** (energy %d/100) rahe. Late-night meetings aur scope creep se energy giri aur stress spend badha.", $m1['month'] ?? 'Sep', $m1['energy'] ?? 0, $m1['load'] ?? 0, $m2['month'] ?? 'Mar', $m2['energy'] ?? 0),
+            default => sprintf("Your **most draining months** were **%s** (energy %d/100, load %d/100, %d meetings) and **%s** (energy %d/100, load %d/100).\n\nWhy: Late-night meetings overlapped with scope creep and stress spend (%s%s in %s).", $m1['month'] ?? 'Sep', $m1['energy'] ?? 0, $m1['load'] ?? 0, $m1['meetings'] ?? 0, $m2['month'] ?? 'Mar', $m2['energy'] ?? 0, $m2['load'] ?? 0, $ws['currency'] ?? '₹', number_format((float)($m1['spend'] ?? 0)), $m1['month'] ?? 'Sep'),
+        };
         return [
-            'text' => sprintf(
-                "Your **most draining months** were **%s** (energy %d/100, load %d/100, %d meetings) and **%s** (energy %d/100, load %d/100).\n\nWhy: Late-night meetings overlapped with scope creep and stress spend (%s%s in %s).",
-                $m1['month'] ?? 'Sep', $m1['energy'] ?? 0, $m1['load'] ?? 0, $m1['meetings'] ?? 0,
-                $m2['month'] ?? 'Mar', $m2['energy'] ?? 0, $m2['load'] ?? 0,
-                $ws['currency'] ?? '₹', number_format((float)($m1['spend'] ?? 0)), $m1['month'] ?? 'Sep'
-            ),
-            'citations' => $pick([strtolower($m1['month'] ?? 'sep'), 'late', 'coffee', '2026-09']),
+            'text' => $text,
+            'citations' => $found,
             'thinWarning' => count($thinMonths) ? implode(', ', $thinMonths) . ' has thin evidence and is excluded from ranking.' : null,
         ];
     }
-    if (preg_match('/thin|weak|missing|gap/', $q)) {
+    if (preg_match('/thin|weak|missing|gap|कम|अधूरा/u', $q)) {
         $lines = array_map(fn($f) => "• **{$f['area']}:** {$f['reason']}", $ws['thinFlags'] ?? []);
         return [
-            'text' => "Where my evidence is **honestly weakest**:\n\n" . implode("\n", $lines),
+            'text' => ($lang === 'hi' ? "जहाँ मेरे पास **सबूत कम हैं**:\n\n" : ($lang === 'hinglish' ? "Jahan evidence **weak hai**:\n\n" : "Where my evidence is **honestly weakest**:\n\n")) . implode("\n", $lines),
             'citations' => [],
             'thinWarning' => 'Flagged proactively so Tracy refuses to invent missing data.',
         ];
     }
-    $words = array_values(array_filter(preg_split('/\W+/', $q) ?: [], fn($w) => strlen($w) > 3));
-    $matched = $pick($words);
-    $lead = $matched[0] ?? null;
+    $text = match ($lang) {
+        'hi' => sprintf("आपकी %d फ़ाइलों में **\"%s\"** के लिए सबसे सटीक प्रमाण **%s:%d** पर मिला — \"%s\"।", count($ws['sources'] ?? []), $question, $lead['sourceName'] ?? 'logs', $lead['lineStart'] ?? 1, $lead['quote'] ?? ($ws['headlineSummary'] ?? '')),
+        'hinglish' => sprintf("Aapki %d files me **\"%s\"** ke liye best match **%s:%d** par mila — \"%s\".", count($ws['sources'] ?? []), $question, $lead['sourceName'] ?? 'logs', $lead['lineStart'] ?? 1, $lead['quote'] ?? ($ws['headlineSummary'] ?? '')),
+        default => sprintf("Across your %d files for **\"%s\"**, the closest matching line is **%s:%d** — \"%s\".", count($ws['sources'] ?? []), $question, $lead['sourceName'] ?? 'your logs', $lead['lineStart'] ?? 1, $lead['quote'] ?? ($ws['headlineSummary'] ?? '')),
+    };
     return [
-        'text' => sprintf("Across your %d files for **\"%s\"**: strongest evidence points to **%s** — \"%s\".",
-            count($ws['sources'] ?? []), $question, $lead['sourceName'] ?? 'your logs', $lead['quote'] ?? ($ws['headlineSummary'] ?? '')),
-        'citations' => $matched,
+        'text' => $text,
+        'citations' => $found,
         'thinWarning' => count($thinMonths) ? 'Thin evidence month: ' . implode(', ', $thinMonths) . '.' : null,
     ];
 }
@@ -388,8 +491,10 @@ switch ($action) {
         require_auth($claims);
         $question = trim((string)($body['question'] ?? ''));
         $ws = $body['workspace'] ?? null;
+        $lang = (string)($body['lang'] ?? ($priv['appSettings']['defaultLang'] ?? 'en'));
+        if (!in_array($lang, ['en', 'hinglish', 'hi'], true)) $lang = 'en';
         if ($question === '' || !is_array($ws)) bad('Missing question or workspace.');
-        $local = local_answer($question, $ws);
+        $local = local_answer($question, $ws, $lang);
         if (!empty($priv['apiKey'])) {
             $pbs = [];
             foreach (($ws['insights'] ?? []) as $ins) {
@@ -397,10 +502,11 @@ switch ($action) {
                     $pbs[] = "- {$ins['title']}: [{$ins['pushbackStatus']}] " . ($ins['userNote'] ?? $ins['claim'] ?? '');
                 }
             }
-            $prompt = "Question: {$question}\nUser pushbacks:\n" . (count($pbs) ? implode("\n", $pbs) : 'None') . "\n\nSources:\n" . evidence_text($ws) . "\n\nAnswer concisely in 2-4 crisp sentences citing exact filenames and line numbers. Mention thin evidence explicitly.";
-            $r = call_gemini((string)$priv['apiKey'], (string)$priv['model'], (string)$priv['apiRevision'], (string)$priv['systemPrompt'], $prompt);
+            $langRule = lang_instruction($lang);
+            $prompt = "Question: {$question}\nLanguage rule: {$langRule}\nUser pushbacks:\n" . (count($pbs) ? implode("\n", $pbs) : 'None') . "\n\nSources:\n" . evidence_text($ws) . "\n\nAnswer concisely in 2-4 crisp sentences citing exact filenames and line numbers. Mention thin evidence explicitly.";
+            $r = call_gemini((string)$priv['apiKey'], (string)$priv['model'], (string)$priv['apiRevision'], (string)$priv['systemPrompt'] . "\n" . $langRule, $prompt);
             if ($r['ok'] && !empty($r['text'])) {
-                audit_log($pdo, 'ai.ask', (string)$priv['model'], 'ok', (int)$r['latencyMs'], $question);
+                audit_log($pdo, 'ai.ask', (string)$priv['model'], 'ok', (int)$r['latencyMs'], "[{$lang}] " . $question);
                 ok([
                     'message' => [
                         'id' => 'msg-a-' . (int)(microtime(true) * 1000),
@@ -408,7 +514,7 @@ switch ($action) {
                         'text' => $r['text'],
                         'citations' => $local['citations'],
                         'thinWarning' => $local['thinWarning'],
-                        'engine' => "Gemini Live · {$priv['model']}",
+                        'engine' => "Gemini Live · {$priv['model']} · " . strtoupper($lang),
                         'createdAt' => gmdate('c'),
                     ],
                     'meta' => meta_of($priv, $pdo),
@@ -416,7 +522,7 @@ switch ($action) {
             }
             audit_log($pdo, 'ai.ask', (string)$priv['model'], 'fallback', (int)$r['latencyMs'], (string)($r['error'] ?? ''));
         }
-        audit_log($pdo, 'ai.ask', 'local', 'ok', 7, $question);
+        audit_log($pdo, 'ai.ask', 'local', 'ok', 7, "[{$lang}] " . $question);
         ok([
             'message' => [
                 'id' => 'msg-a-' . (int)(microtime(true) * 1000),
@@ -424,11 +530,26 @@ switch ($action) {
                 'text' => $local['text'],
                 'citations' => $local['citations'],
                 'thinWarning' => $local['thinWarning'],
-                'engine' => 'Tracy Citation Engine',
+                'engine' => 'Tracy Citation Engine · ' . strtoupper($lang),
                 'createdAt' => gmdate('c'),
             ],
             'meta' => meta_of($priv, $pdo),
         ]);
+
+    case 'ai.translate':
+        require_auth($claims);
+        $text = trim((string)($body['text'] ?? ''));
+        $target = (string)($body['targetLang'] ?? 'hinglish');
+        if (!in_array($target, ['en', 'hinglish', 'hi'], true)) $target = 'hinglish';
+        if ($text === '') bad('Missing text.');
+        if (!empty($priv['apiKey'])) {
+            $rule = lang_instruction($target);
+            $r = call_gemini((string)$priv['apiKey'], (string)$priv['model'], (string)$priv['apiRevision'], "You are a realtime translator. {$rule} Output ONLY the translated text preserving markdown bolding and filenames.", $text);
+            if ($r['ok'] && !empty($r['text'])) {
+                ok(['text' => $r['text'], 'engine' => "Gemini Live ({$target})"]);
+            }
+        }
+        ok(['text' => $text, 'engine' => 'original']);
 
     case 'story.publish':
         $c = require_auth($claims);
@@ -473,6 +594,9 @@ switch ($action) {
         if (!empty($body['defaultCurrency'])) $priv['defaultCurrency'] = (string)$body['defaultCurrency'];
         if (isset($body['customBlockedTerms']) && is_array($body['customBlockedTerms'])) {
             $priv['customBlockedTerms'] = array_values(array_filter(array_map('trim', $body['customBlockedTerms'])));
+        }
+        if (isset($body['appSettings']) && is_array($body['appSettings'])) {
+            $priv['appSettings'] = array_merge(default_app_settings(), $priv['appSettings'] ?? [], $body['appSettings']);
         }
         doc_set($pdo, 'config', 'configPrivate', $priv, 'admin');
         audit_log($pdo, 'admin.configSave', (string)$priv['model'], 'ok', 3, !empty($priv['apiKey']) ? 'API key updated' : 'Config updated');

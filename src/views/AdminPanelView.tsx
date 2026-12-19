@@ -6,9 +6,11 @@ import {
   CheckCircle2,
   Database,
   KeyRound,
+  Languages,
   LayoutDashboard,
   LogOut,
   Menu,
+  Mic,
   Moon,
   RefreshCw,
   ShieldCheck,
@@ -20,6 +22,8 @@ import {
   Plus,
 } from 'lucide-react';
 import { AdminConfigView, AdminUserItem, api, ApiLogEntry, clearSession, DbStatus, SessionUser } from '../lib/api';
+import { AppSettings, LangCode } from '../types';
+import { DEFAULT_APP_SETTINGS } from '../lib/i18n';
 import { ThemeMode } from '../lib/theme';
 
 interface AdminPanelViewProps {
@@ -31,11 +35,12 @@ interface AdminPanelViewProps {
   onConfigUpdated: () => void;
 }
 
-type SectionKey = 'overview' | 'ai' | 'users' | 'database' | 'logs' | 'guide';
+type SectionKey = 'overview' | 'ai' | 'voice' | 'users' | 'database' | 'logs' | 'guide';
 
 const NAV: Array<{ key: SectionKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard },
   { key: 'ai', label: 'Gemini AI Key', icon: KeyRound },
+  { key: 'voice', label: 'Voice & Language', icon: Languages },
   { key: 'users', label: 'Users & Roles', icon: Users },
   { key: 'database', label: 'DB & Sync', icon: Database },
   { key: 'logs', label: 'Audit Log', icon: Activity },
@@ -66,6 +71,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [systemPrompt, setSystemPrompt] = useState('');
   const [blockedTerms, setBlockedTerms] = useState('');
   const [currency, setCurrency] = useState('₹');
+  const [appSettings, setAppSettings] = useState<AppSettings>({ ...DEFAULT_APP_SETTINGS });
 
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -89,6 +95,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       setSystemPrompt(res.config.systemPrompt);
       setBlockedTerms(res.config.customBlockedTerms.join(', '));
       setCurrency(res.config.defaultCurrency);
+      if (res.config.appSettings) setAppSettings({ ...DEFAULT_APP_SETTINGS, ...res.config.appSettings });
     } catch (err: any) {
       setNotice({ type: 'err', text: err.message });
     } finally {
@@ -119,6 +126,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
+        appSettings: { ...appSettings, currency: currency || '₹' },
       });
       setConfig(res.config);
       setDb(res.db);
@@ -517,6 +525,113 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         : `✗ Failed: ${testResult.error}`}
                     </div>
                   )}
+                </section>
+              )}
+
+              {/* VOICE, TRANSLATION & BRAND CUSTOMIZATION */}
+              {section === 'voice' && (
+                <section className="rounded-[26px] bg-panel border border-line p-5 sm:p-6 shadow-card space-y-5">
+                  <div>
+                    <h2 className="font-display text-[19px] uppercase inline-flex items-center gap-2">
+                      <Mic className="h-5 w-5 text-gold" /> Voice, Language &amp; Branding (v2.0)
+                    </h2>
+                    <p className="text-[12.5px] text-muted mt-1">
+                      Customize realtime English / Hinglish / हिन्दी translation, voice asking, TTS speak-back, and app title live.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="label-caps block mb-1.5">App Name</label>
+                      <input
+                        value={appSettings.appName}
+                        onChange={(e) => setAppSettings({ ...appSettings, appName: e.target.value })}
+                        className="w-full min-h-[46px] rounded-xl bg-ink-2 border border-line-2 px-3.5 text-[14px] text-foreground focus:border-gold focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="label-caps block mb-1.5">Tagline</label>
+                      <input
+                        value={appSettings.tagline}
+                        onChange={(e) => setAppSettings({ ...appSettings, tagline: e.target.value })}
+                        className="w-full min-h-[46px] rounded-xl bg-ink-2 border border-line-2 px-3.5 text-[14px] text-foreground focus:border-gold focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="label-caps block mb-1.5">Default Language</label>
+                      <select
+                        value={appSettings.defaultLang}
+                        onChange={(e) => setAppSettings({ ...appSettings, defaultLang: e.target.value as LangCode })}
+                        className="w-full min-h-[46px] rounded-xl bg-ink-2 border border-line-2 px-3.5 text-[13.5px] text-foreground focus:border-gold focus:outline-none"
+                      >
+                        <option value="en">English (EN)</option>
+                        <option value="hinglish">Hinglish (Roman Hindi + English)</option>
+                        <option value="hi">हिन्दी (Devanagari)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="label-caps block mb-1.5">Default Speech Locale</label>
+                      <select
+                        value={appSettings.speechLocale}
+                        onChange={(e) => setAppSettings({ ...appSettings, speechLocale: e.target.value })}
+                        className="w-full min-h-[46px] rounded-xl bg-ink-2 border border-line-2 px-3.5 text-[13.5px] text-foreground focus:border-gold focus:outline-none"
+                      >
+                        <option value="en-IN">en-IN (India English / Hinglish)</option>
+                        <option value="hi-IN">hi-IN (Hindi)</option>
+                        <option value="en-US">en-US (US English)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {[
+                      { key: 'showLangSwitcher', label: 'Top Language Switcher (EN / Hinglish / हिन्दी)', desc: 'Show or hide language pills in top navbar' },
+                      { key: 'enableVoice', label: 'Enable Voice Asking', desc: 'Show animated mic buttons in header, Ask bar & Voice Drawer' },
+                      { key: 'autoSendVoice', label: 'Auto-Send After Speaking', desc: 'Submit transcript automatically when speech pauses' },
+                      { key: 'enableTts', label: 'Speak Replies Aloud (TTS)', desc: 'Show Listen button on assistant messages' },
+                      { key: 'realtimeTranslate', label: 'Realtime Translation', desc: 'Allow live switching & translating any reply' },
+                      { key: 'showEngineBadge', label: 'Top Engine Badge (Gemini Live)', desc: 'Show or hide AI status pill in top navbar' },
+                      { key: 'showThemeToggle', label: 'Top Day / Night Button', desc: 'Show or hide theme toggle in top navbar' },
+                      { key: 'showAdminButton', label: 'Top /admin Shield Icon', desc: 'Show or hide admin shortcut icon in top navbar' },
+                      { key: 'showQuickFab', label: 'Center + Quick Drawer Button', desc: 'Show or hide gold + button in bottom tabs dock' },
+                      { key: 'showBottomBadges', label: 'Bottom Tab Count Badges', desc: 'Show or hide Vault & Thin-Evidence badges' },
+                    ].map((opt) => {
+                      const on = Boolean(appSettings[opt.key as keyof AppSettings]);
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => setAppSettings({ ...appSettings, [opt.key]: !on })}
+                          className={`rounded-2xl border p-4 text-left transition-all flex items-start justify-between gap-3 ${
+                            on ? 'bg-leaf/25 border-emerald-500/60' : 'bg-panel-2 border-line'
+                          }`}
+                        >
+                          <div>
+                            <div className="font-bold text-[13.5px] text-foreground">{opt.label}</div>
+                            <div className="text-[11.5px] text-muted mt-0.5">{opt.desc}</div>
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase shrink-0 ${
+                              on ? 'bg-good text-[#0B070D]' : 'bg-ink-2 text-dim border border-line'
+                            }`}
+                          >
+                            {on ? 'ON' : 'OFF'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    onClick={() => handleSaveConfig(false)}
+                    disabled={saving}
+                    className="min-h-[46px] px-6 rounded-xl bg-gold hover:bg-gold-2 text-[#0B070D] font-extrabold text-[13px] disabled:opacity-50"
+                  >
+                    {saving ? 'Saving…' : 'Save Voice & Language Settings'}
+                  </button>
                 </section>
               )}
 

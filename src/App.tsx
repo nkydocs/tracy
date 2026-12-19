@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   LogOut,
+  Mic,
   Moon,
   Shield,
   Sparkles,
@@ -11,8 +12,10 @@ import {
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AnalysisMeta,
+  AppSettings,
   Citation,
   DrawerMode,
+  LangCode,
   PlanItem,
   PrivacyRules,
   PushbackStatus,
@@ -23,9 +26,11 @@ import {
 } from './types';
 import { api, clearSession, getStoredUser, getToken, SessionUser } from './lib/api';
 import { applyTheme, getInitialTheme, ThemeMode } from './lib/theme';
+import { DEFAULT_APP_SETTINGS, LANG_META, UI_LABELS } from './lib/i18n';
 import { createMayaPack, createTeamPack } from './data/demoPacks';
 import { BottomTabs } from './components/BottomTabs';
 import { SwingingDrawer } from './components/SwingingDrawer';
+import { VoiceDrawerBody } from './components/VoiceDrawer';
 import {
   CitationDrawerBody,
   PlanItemDrawerBody,
@@ -66,7 +71,10 @@ export default function App() {
     geminiConfigured: false,
     dbConnected: false,
     storageMode: 'json',
+    settings: DEFAULT_APP_SETTINGS,
   });
+  const [lang, setLang] = useState<LangCode>('en');
+  const appSettings: AppSettings = { ...DEFAULT_APP_SETTINGS, ...(meta.settings || {}) };
   const revRef = useRef<number>(0);
 
   const [drawer, setDrawer] = useState<DrawerMode>({ type: 'closed' });
@@ -124,7 +132,10 @@ export default function App() {
     try {
       const res = await api.getWorkspace();
       if (res.workspace?.sources?.length) setWorkspace(res.workspace);
-      if (res.meta) setMeta(res.meta);
+      if (res.meta) {
+        setMeta(res.meta);
+        if (res.meta.settings?.defaultLang) setLang(res.meta.settings.defaultLang);
+      }
       if (typeof res.rev === 'number') revRef.current = res.rev;
     } catch {
       // Keep starter pack if empty
@@ -255,11 +266,11 @@ export default function App() {
     showToast(status === 'disputed' ? 'Disputed — removed from Story' : 'Conclusion reshaped & saved');
   };
 
-  const handleAsk = async (question: string) => {
+  const handleAsk = async (question: string, askLang: LangCode = lang, viaVoice = false) => {
     const userMsg = {
       id: `msg-u-${Date.now()}`,
       role: 'user' as const,
-      text: question,
+      text: viaVoice ? `🎙 ${question}` : question,
       createdAt: new Date().toISOString(),
     };
     const optimistic: WorkspaceState = { ...workspace, messages: [...workspace.messages, userMsg] };
@@ -267,7 +278,7 @@ export default function App() {
     setTab('ask');
     setAsking(true);
     try {
-      const res = await api.ask(question, optimistic);
+      const res = await api.ask(question, optimistic, askLang, viaVoice);
       setMeta(res.meta);
       await persistWorkspace({ ...optimistic, messages: [...optimistic.messages, res.message] });
     } catch (err: any) {
@@ -395,7 +406,7 @@ export default function App() {
     );
   }
 
-  const drawerMeta = getDrawerMeta(drawer);
+  const drawerMeta = getDrawerMeta(drawer, lang);
 
   return (
     <div className="min-h-dvh flex flex-col">
@@ -408,51 +419,96 @@ export default function App() {
               <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-gold" />
             </div>
             <div className="text-left leading-tight">
-              <div className="font-display text-[17px] uppercase leading-none text-foreground">Tracy</div>
+              <div className="font-display text-[17px] uppercase leading-none text-foreground">
+                {appSettings.appName}
+              </div>
               <div className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-muted hidden sm:block mt-0.5">
-                Year-in-Review Analyst
+                {appSettings.tagline}
               </div>
             </div>
           </button>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
-              onClick={() => navigate('/admin')}
-              className={`min-h-[38px] px-2.5 sm:px-3 rounded-full text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 border transition-colors ${
-                meta.geminiConfigured
-                  ? 'bg-good/15 border-good/35 text-good'
-                  : 'bg-panel-2 border-line text-gold hover:border-gold/50'
-              }`}
-            >
-              <Sparkles className="h-3 w-3 shrink-0" />
-              <span className="hidden sm:inline">
-                {meta.geminiConfigured ? 'Gemini Live' : 'Citation Engine'}
-              </span>
-              <span className="sm:hidden">{meta.geminiConfigured ? 'Live' : 'AI'}</span>
-            </button>
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            {/* Top Navbar Language Switcher (English / Hinglish / हिन्दी) */}
+            {appSettings.showLangSwitcher && (
+              <div
+                className="flex items-center p-0.5 rounded-full bg-panel-2 border border-line"
+                role="group"
+                aria-label="Language switcher"
+              >
+                {(['en', 'hinglish', 'hi'] as LangCode[]).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setLang(code)}
+                    title={LANG_META[code].label}
+                    className={`min-h-[30px] px-2 sm:px-2.5 rounded-full text-[10.5px] font-extrabold transition-all ${
+                      lang === code ? 'bg-leaf text-snow' : 'text-muted hover:text-foreground'
+                    }`}
+                  >
+                    <span className="hidden sm:inline">{LANG_META[code].native}</span>
+                    <span className="sm:hidden">{LANG_META[code].short}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
-            <button
-              onClick={toggleTheme}
-              aria-label="Toggle Day/Night"
-              className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-gold text-muted hover:text-gold flex items-center justify-center transition-colors"
-            >
-              {theme === 'night' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
+            {appSettings.enableVoice && (
+              <motion.button
+                whileTap={{ scale: 0.93 }}
+                onClick={() => setDrawer({ type: 'voice', autoStart: true })}
+                title={UI_LABELS[lang].askByVoice}
+                className="min-h-[36px] px-2.5 sm:px-3 rounded-full text-[11px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 bg-gold hover:bg-gold-2 text-[#0B070D] shadow-sm transition-colors"
+              >
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#0B070D] opacity-45" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0B070D]" />
+                </span>
+                <Mic className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden lg:inline">{UI_LABELS[lang].askByVoice}</span>
+              </motion.button>
+            )}
 
-            <button
-              onClick={() => navigate('/admin')}
-              aria-label="Admin Portal"
-              title="/admin Portal"
-              className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-berry text-muted hover:text-rose flex items-center justify-center transition-colors"
-            >
-              <Shield className="h-4 w-4" />
-            </button>
+            {appSettings.showEngineBadge && (
+              <button
+                onClick={() => navigate('/admin')}
+                className={`min-h-[36px] px-2.5 sm:px-3 rounded-full text-[10.5px] font-bold uppercase tracking-wider hidden sm:inline-flex items-center gap-1.5 border transition-colors ${
+                  meta.geminiConfigured
+                    ? 'bg-good/15 border-good/35 text-good'
+                    : 'bg-panel-2 border-line text-gold hover:border-gold/50'
+                }`}
+              >
+                <Sparkles className="h-3 w-3 shrink-0" />
+                <span>{meta.geminiConfigured ? UI_LABELS[lang].geminiLive : UI_LABELS[lang].citationEngine}</span>
+              </button>
+            )}
+
+            {appSettings.showThemeToggle && (
+              <button
+                onClick={toggleTheme}
+                aria-label="Toggle Day/Night"
+                className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-gold text-muted hover:text-gold flex items-center justify-center transition-colors shrink-0"
+              >
+                {theme === 'night' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+            )}
+
+            {appSettings.showAdminButton && (
+              <button
+                onClick={() => navigate('/admin')}
+                aria-label="Admin Portal"
+                title="/admin Portal"
+                className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-berry text-muted hover:text-rose flex items-center justify-center transition-colors shrink-0"
+              >
+                <Shield className="h-4 w-4" />
+              </button>
+            )}
 
             <button
               onClick={handleLogout}
               aria-label="Sign out"
               title={`Sign out (${user.username})`}
-              className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-bad text-muted hover:text-bad flex items-center justify-center transition-colors"
+              className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-bad text-muted hover:text-bad flex items-center justify-center transition-colors shrink-0"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -496,6 +552,12 @@ export default function App() {
               <AskView
                 workspace={workspace}
                 sending={asking}
+                lang={lang}
+                enableVoice={appSettings.enableVoice}
+                enableTts={appSettings.enableTts}
+                realtimeTranslate={appSettings.realtimeTranslate}
+                onChangeLang={setLang}
+                onOpenVoice={() => setDrawer({ type: 'voice', autoStart: true })}
                 onSend={handleAsk}
                 onCitationClick={handleCitationClick}
                 onClearChat={() =>
@@ -531,6 +593,9 @@ export default function App() {
 
       <BottomTabs
         active={tab}
+        lang={lang}
+        showQuickFab={appSettings.showQuickFab}
+        showBadges={appSettings.showBottomBadges}
         onChange={setTab}
         onQuickAction={() => setDrawer({ type: 'quick_actions' })}
         sourceCount={workspace.sources.length}
@@ -569,6 +634,16 @@ export default function App() {
             item={drawer.item}
             defaultQuarter={drawer.defaultQuarter}
             onSave={handleSavePlanItem}
+            onClose={() => setDrawer({ type: 'closed' })}
+          />
+        )}
+        {drawer.type === 'voice' && (
+          <VoiceDrawerBody
+            lang={lang}
+            onChangeLang={setLang}
+            autoSend={appSettings.autoSendVoice}
+            autoStart={drawer.autoStart}
+            onSubmit={(text, voiceLang) => handleAsk(text, voiceLang, true)}
             onClose={() => setDrawer({ type: 'closed' })}
           />
         )}
@@ -613,12 +688,13 @@ export default function App() {
   );
 }
 
-function getDrawerMeta(drawer: DrawerMode): {
+function getDrawerMeta(drawer: DrawerMode, lang: LangCode = 'en'): {
   kicker?: string;
   title?: string;
   subtitle?: string;
   accent?: 'terra' | 'pattern' | 'turn' | 'blind' | 'ink' | 'slate';
 } {
+  const lbl = UI_LABELS[lang]?.drawer || UI_LABELS.en.drawer;
   switch (drawer.type) {
     case 'citation':
       return {
@@ -661,11 +737,18 @@ function getDrawerMeta(drawer: DrawerMode): {
         title: drawer.item ? 'Edit Goal' : 'New Goal',
         accent: 'pattern',
       };
+    case 'voice':
+      return {
+        kicker: lbl.voiceKicker,
+        title: lbl.voiceTitle,
+        subtitle: lbl.voiceSub,
+        accent: 'terra',
+      };
     case 'quick_actions':
       return {
         kicker: 'Command Drawer',
-        title: 'Quick Actions',
-        subtitle: 'Swipe down to tuck back into the dock.',
+        title: lbl.quickTitle,
+        subtitle: lbl.quickSub,
         accent: 'ink',
       };
     default:

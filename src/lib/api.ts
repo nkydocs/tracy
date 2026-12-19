@@ -1,6 +1,8 @@
 import {
   AnalysisMeta,
+  AppSettings,
   ChatMessage,
+  LangCode,
   RedactedStorySnapshot,
   SourceDocument,
   WorkspaceState,
@@ -89,6 +91,7 @@ export interface AdminConfigView {
   allowPublicDemo: boolean;
   defaultCurrency: string;
   customBlockedTerms: string[];
+  appSettings: AppSettings;
   availableModels: Array<{ id: string; label: string; note: string }>;
 }
 
@@ -147,8 +150,10 @@ export const api = {
     call<{ workspace: WorkspaceState; meta: AnalysisMeta; note: string; rev: number }>('ai.analyze', {
       workspace,
     }),
-  ask: (question: string, workspace: WorkspaceState) =>
-    call<{ message: ChatMessage; meta: AnalysisMeta }>('ai.ask', { question, workspace }),
+  ask: (question: string, workspace: WorkspaceState, lang: LangCode = 'en', viaVoice = false) =>
+    call<{ message: ChatMessage; meta: AnalysisMeta }>('ai.ask', { question, workspace, lang, viaVoice }),
+  translate: (text: string, targetLang: LangCode) =>
+    call<{ text: string; engine: string }>('ai.translate', { text, targetLang }),
   publishShare: (snapshot: RedactedStorySnapshot) =>
     call<{ slug: string; url: string; publishedAt: string; strippedCount: number }>(
       'story.publish',
@@ -172,6 +177,7 @@ export const api = {
     systemPrompt?: string;
     defaultCurrency?: string;
     customBlockedTerms?: string[];
+    appSettings?: Partial<AppSettings>;
   }) => call<{ config: AdminConfigView; db: DbStatus }>('admin.configSave', payload),
   adminTestGemini: (apiKey?: string, model?: string) =>
     call<{ ok: boolean; latencyMs?: number; status?: number; model: string; reply?: string; error?: string }>(
