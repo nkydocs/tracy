@@ -70,6 +70,63 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
 
   const totalPublic = announcements.length + files.length + events.length;
 
+  // Build public-safe Story Mode slides dynamically from the active category!
+  const buildPublicStorySlides = (category: FeedTab): StorySlide[] => {
+    const out: StorySlide[] = [];
+    if (category === 'all' || category === 'announcements') {
+      for (const a of announcements) {
+        if (Array.isArray(a.slides) && a.slides.length) {
+          out.push(...a.slides);
+        } else {
+          out.push({
+            id: `pub-a-${a.slug}`,
+            kicker: `Announcement · ${a.year || '2026'}`,
+            headline: a.title,
+            body: a.subtitle || 'Published public year-in-review story.',
+            stat: `${a.slideCount || 1}`,
+            statLabel: 'Slides',
+            accent: 'terra',
+            citations: [],
+          });
+        }
+      }
+    }
+    if (category === 'all' || category === 'files') {
+      for (const f of files) {
+        out.push({
+          id: `pub-f-${f.slug}`,
+          kicker: `Public File · ${f.kind}`,
+          headline: f.name,
+          body: `Public-safe single-file link (${f.dateRange}). ${f.strippedCount > 0 ? `${f.strippedCount} private line(s) were automatically stripped before publishing.` : 'Zero private lines flagged.'}`,
+          stat: `${f.lineCount}`,
+          statLabel: 'Lines shared',
+          accent: 'pattern',
+          citations: [],
+        });
+      }
+    }
+    if (category === 'all' || category === 'events') {
+      for (const ev of events.slice(0, 10)) {
+        out.push({
+          id: `pub-e-${ev.id}`,
+          kicker: `Event · ${ev.date}`,
+          headline: ev.title,
+          body: `Source: ${ev.sourceName} (public event excerpt — private details excluded).`,
+          stat: ev.date.slice(5, 10) || ev.date,
+          statLabel: 'Event date',
+          accent: 'turn',
+          citations: [],
+        });
+      }
+    }
+    return out;
+  };
+
+  const openStoryForCategory = (category: FeedTab = tab) => {
+    const list = buildPublicStorySlides(category);
+    if (list.length > 0) setPreviewSlides(list);
+  };
+
   return (
     <div className="min-h-dvh flex flex-col">
       {/* Clean Public Header */}
@@ -137,12 +194,12 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
           </p>
 
           <div className="mt-5 flex flex-wrap gap-2.5">
-            {announcements.length > 0 && (
+            {totalPublic > 0 && (
               <button
-                onClick={() => setPreviewSlides(announcements[0].slides)}
-                className="min-h-[46px] px-5 rounded-full bg-gold hover:bg-gold-2 text-[#0B070D] text-[13px] font-extrabold inline-flex items-center gap-2"
+                onClick={() => openStoryForCategory(tab)}
+                className="min-h-[46px] px-5 rounded-full bg-gold hover:bg-gold-2 text-[#0B070D] text-[13px] font-extrabold inline-flex items-center gap-2 shadow-sm"
               >
-                <Play className="h-4 w-4" /> Play Featured Story
+                <Play className="h-4 w-4" /> Open Story Mode ({buildPublicStorySlides(tab).length})
               </button>
             )}
             <button
@@ -154,26 +211,39 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
           </div>
         </section>
 
-        {/* Section Filter Pills */}
-        <div className="flex flex-wrap gap-2">
-          {[
-            { key: 'all' as const, label: `All (${totalPublic})` },
-            { key: 'announcements' as const, label: `Announcements (${announcements.length})` },
-            { key: 'files' as const, label: `Files (${files.length})` },
-            { key: 'events' as const, label: `Events (${events.length})` },
-          ].map((item) => (
+        {/* Sticky Category Filter Tabs + Story Mode Trigger */}
+        <div className="sticky top-16 z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2.5 bg-ink/88 backdrop-blur-xl border-y border-line flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0">
+            {[
+              { key: 'all' as const, label: `All (${totalPublic})` },
+              { key: 'announcements' as const, label: `Announcements (${announcements.length})` },
+              { key: 'files' as const, label: `Files (${files.length})` },
+              { key: 'events' as const, label: `Events (${events.length})` },
+            ].map((item) => (
+              <button
+                key={item.key}
+                onClick={() => setTab(item.key)}
+                className={`shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-full text-[12px] font-bold border transition-all ${
+                  tab === item.key
+                    ? 'bg-leaf text-snow border-emerald-500 shadow-sm'
+                    : 'bg-panel text-muted border-line hover:border-gold/50 hover:text-foreground'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          {totalPublic > 0 && (
             <button
-              key={item.key}
-              onClick={() => setTab(item.key)}
-              className={`min-h-[40px] px-4 py-1.5 rounded-full text-[12px] font-bold border transition-all ${
-                tab === item.key
-                  ? 'bg-leaf text-snow border-emerald-500'
-                  : 'bg-panel text-muted border-line hover:border-gold/50'
-              }`}
+              type="button"
+              onClick={() => openStoryForCategory(tab)}
+              className="shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-full bg-gold hover:bg-gold-2 text-[#0B070D] text-[11.5px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm"
             >
-              {item.label}
+              <Play className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Story Mode</span>
+              <span className="sm:hidden">Story</span>
             </button>
-          ))}
+          )}
         </div>
 
         {loading ? (
