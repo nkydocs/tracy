@@ -1,0 +1,9 @@
+---
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home/hickter/public_html/tracy
+    - /bin/mkdir -p $DEPLOYPATH/api/data
+    - /bin/cp -Rf dist/* $DEPLOYPATH/ 2>/dev/null || true
+    - /bin/cp -f public/.htaccess $DEPLOYPATH/.htaccess
+    - /bin/cp -Rf api/index.php api/config.example.php api/.htaccess $DEPLOYPATH/api/
+    - /bin/chmod 750 $DEPLOYPATH/api/data

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+deploy/
+.env
+.env.local
+api/config.local.php
+api/data/*.json
+api/data/*.log
+server/.local-state.json
+server/.local-config.json
+*.zip
+tsconfig.tsbuildinfo
+.DS_Store
+Thumbs.db
