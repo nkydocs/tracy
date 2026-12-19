@@ -83,7 +83,7 @@ const SCENES = [
     id: 's5',
     kicker: 'VOICE STUDIO & HINGLISH AI',
     title: 'Bolo Hinglish, Hindi Ya English',
-    sub: 'Animated voice asking, "Open expenses CSV" & live translation.',
+    sub: 'Animated voice asking, Open expenses CSV & live translation.',
     bg: '0x2E0A22',
     accent: '0xFF3D8B',
     shot: 'final_step_212.png',
@@ -283,9 +283,10 @@ function generateBeatWav(outPath, durationSec) {
 
 function escText(s) {
   return s
+    .replace(/"/g, '')
+    .replace(/'/g, '')
     .replace(/\\/g, '\\\\')
     .replace(/:/g, '\\:')
-    .replace(/'/g, "\\\\'")
     .replace(/%/g, '\\%');
 }
 
