@@ -217,12 +217,14 @@ export const VoiceDrawerBody: React.FC<VoiceDrawerBodyProps> = ({
           ))}
         </div>
 
-        <p className="text-[13px] font-bold text-foreground mt-2">
-          {listening ? labels.listening : labels.tapToSpeak}
-        </p>
-        <p className="text-[11px] font-mono text-muted mt-0.5">
-          {LANG_META[lang].label} · {LANG_META[lang].speechCode} · Searches all Vault files
-        </p>
+        <div role="status" aria-live="polite" className="mt-2">
+          <p className="text-[13px] font-bold text-foreground">
+            {listening ? labels.listening : labels.tapToSpeak}
+          </p>
+          <p className="text-[11px] font-mono text-muted mt-0.5">
+            {LANG_META[lang].label} · {LANG_META[lang].speechCode} · Searches all Vault files
+          </p>
+        </div>
       </div>
 
       {/* Live transcript / editable text */}

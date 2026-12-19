@@ -477,28 +477,82 @@ const server = http.createServer((req, res) => {
       if (action === 'ai.analyze') {
         const ws = body.workspace;
         ws.lastAnalyzedAt = new Date().toISOString();
-        let note = 'Refreshed via built-in Citation Engine (add Gemini key in /admin for live LLM).';
-        if (priv.apiKey) {
+        const sources = Array.isArray(ws.sources) ? ws.sources : [];
+        const publicMap = new Map(sources.filter((x) => !x.isPrivate).map((x) => [x.id, x]));
+        const verifyCits = (arr) => {
+          const out = [];
+          for (const c of Array.isArray(arr) ? arr : []) {
+            const src = publicMap.get(c?.sourceId) || [...publicMap.values()].find((s) => s.name?.toLowerCase() === String(c?.sourceName || '').toLowerCase());
+            if (!src) continue;
+            const lines = String(src.content || '').split(/\r?\n/);
+            const ln = Math.max(1, Math.min(lines.length, Number(c?.lineStart) || 1));
+            const actual = (lines[ln - 1] || '').trim();
+            if (!actual || /\[PRIVATE\]|#private/i.test(actual)) continue;
+            const dm = actual.match(/(20\d{2}-\d{2}-\d{2})/);
+            out.push({ id: `vc-${src.id}-${ln}-${out.length}`, sourceId: src.id, sourceName: src.name, lineStart: ln, lineEnd: ln, date: dm ? dm[1] : '', quote: actual.slice(0, 180) });
+            if (out.length >= 4) break;
+          }
+          return out;
+        };
+        let note = 'Computed fresh structured analysis from uploaded files (add Gemini key in /admin for live LLM).';
+        if (priv.apiKey && publicMap.size > 0) {
+          const pbs = (ws.insights || []).filter((i) => i.pushbackStatus && i.pushbackStatus !== 'none').map((i) => `- [${i.pushbackStatus}] ${i.title}: ${i.userNote || i.claim}`);
           const r = await callGemini({
             apiKey: priv.apiKey,
             model: priv.model,
             apiRevision: priv.apiRevision,
             systemInstruction: priv.systemPrompt,
-            input: `Return ONLY JSON with keys headlineSummary, honestCaveat.\n\nSOURCES:\n${evidenceText(ws)}`,
+            input: `Return ONLY valid JSON (no markdown fences) with shape: {"headlineSummary":"...","honestCaveat":"...","insights":[{"category":"pattern"|"turning_point"|"blind_spot","title":"...","claim":"...","honestNote":"...","month":"...","strength":"strong"|"moderate"|"thin","confidence":80,"citations":[{"sourceId":"EXACT_ID","lineStart":1}]}],"plan":[{"quarter":"Q1"|"Q2"|"Q3"|"Q4","title":"...","rationale":"...","metric":"...","type":"keep"|"stop"|"experiment"|"guardrail","feasibility":85}]}\nGenerate 4-6 distinct insights and 4 Q1-Q4 goals strictly from these files.\nUSER PUSHBACKS:\n${pbs.join('\n') || 'None'}\n\nSOURCES:\n${evidenceText(ws)}`,
           });
           if (r.ok) {
             try {
-              const p = JSON.parse(r.text.replace(/^```json\s*|\s*```$/i, ''));
+              const clean = r.text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+              const p = JSON.parse(clean);
               if (p.headlineSummary) ws.headlineSummary = p.headlineSummary;
               if (p.honestCaveat) ws.honestCaveat = p.honestCaveat;
-            } catch {}
-            note = `Live Gemini analysis complete (${r.latencyMs}ms)`;
-            audit(s, 'ai.analyze', priv.model, 'ok', r.latencyMs, 'Live synthesis');
+              if (Array.isArray(p.insights) && p.insights.length > 0) {
+                ws.insights = p.insights.slice(0, 8).map((raw, i) => {
+                  const cits = verifyCits(raw.citations);
+                  return {
+                    id: `ai-ins-${i}-${Date.now().toString(36)}`,
+                    category: ['pattern', 'turning_point', 'blind_spot'].includes(raw.category) ? raw.category : 'pattern',
+                    title: String(raw.title || 'Insight'),
+                    claim: String(raw.claim || ''),
+                    honestNote: String(raw.honestNote || (cits.length ? 'Grounded in verified citations.' : 'Thin citation match.')),
+                    month: String(raw.month || ''),
+                    strength: ['strong', 'moderate', 'thin'].includes(raw.strength) ? raw.strength : (cits.length >= 2 ? 'strong' : 'thin'),
+                    confidence: Math.max(15, Math.min(98, Number(raw.confidence) || 75)),
+                    citations: cits,
+                    pushbackStatus: 'none',
+                  };
+                });
+              }
+              if (Array.isArray(p.plan) && p.plan.length > 0) {
+                ws.plan = p.plan.slice(0, 6).map((pl, i) => ({
+                  id: `ai-plan-${i}-${Date.now().toString(36)}`,
+                  quarter: ['Q1', 'Q2', 'Q3', 'Q4'].includes(pl.quarter) ? pl.quarter : `Q${(i % 4) + 1}`,
+                  title: String(pl.title || 'Goal'),
+                  rationale: String(pl.rationale || ''),
+                  metric: String(pl.metric || 'Track monthly'),
+                  type: ['keep', 'stop', 'experiment', 'guardrail'].includes(pl.type) ? pl.type : 'experiment',
+                  feasibility: Math.max(20, Math.min(98, Number(pl.feasibility) || 80)),
+                  status: 'planned',
+                  linkedInsightIds: [],
+                  citationIds: [],
+                }));
+              }
+              ws.engine = 'gemini';
+              ws.engineLabel = `Gemini Live (${priv.model})`;
+              note = `Live Gemini 4 generated ${(ws.insights || []).length} verified insights & ${(ws.plan || []).length} goals (${r.latencyMs}ms).`;
+            } catch {
+              note = 'Gemini returned invalid JSON — kept structured local analysis.';
+            }
+            audit(s, 'ai.analyze', priv.model, 'ok', r.latencyMs, note);
           } else {
             audit(s, 'ai.analyze', priv.model, 'fallback', r.latencyMs, r.error);
           }
         } else {
-          audit(s, 'ai.analyze', 'local', 'ok', 9, 'Citation Engine refresh');
+          audit(s, 'ai.analyze', 'local', 'ok', 9, 'Structured engine refresh');
         }
         const rev = docSet(s, 'workspaces', 'default', ws);
         return ok(res, { workspace: ws, meta: metaOf(priv), note, rev });

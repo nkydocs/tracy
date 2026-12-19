@@ -11,6 +11,12 @@ if (!is_dir(TRACY_DATA_DIR)) {
     @file_put_contents(TRACY_DATA_DIR . '/.htaccess', "Require all denied\nOptions -Indexes\n");
 }
 
+/**
+ * Create the Collecto `docs` + `changes` InnoDB schema idempotently.
+ *
+ * `docs` stores JSON records partitioned by `(col, id)` with optional `owner_id`.
+ * `changes` logs an incrementing `rev` on every write to power 6s polling sync.
+ */
 function ensure_schema(PDO $pdo): void
 {
     $pdo->exec("CREATE TABLE IF NOT EXISTS docs (
@@ -58,6 +64,12 @@ function now_dt(): string
     return gmdate('Y-m-d H:i:s', (int)$t) . '.' . $ms;
 }
 
+/**
+ * Read a single JSON document by collection name and document ID.
+ * Falls back transparently to the protected local JSON file when `$pdo` is null.
+ *
+ * @return array<string,mixed>|null
+ */
 function doc_get(?PDO $pdo, string $col, string $id): ?array
 {
     if ($pdo) {
@@ -72,6 +84,12 @@ function doc_get(?PDO $pdo, string $col, string $id): ?array
     return $store['docs'][$col][$id]['data'] ?? null;
 }
 
+/**
+ * Upsert a JSON document and append a monotonic revision row to `changes`.
+ * Returns the latest global sync revision (`rev`).
+ *
+ * @param array<string,mixed> $data
+ */
 function doc_set(?PDO $pdo, string $col, string $id, array $data, ?string $ownerId = null): int
 {
     $now = now_dt();
@@ -94,6 +112,11 @@ function doc_set(?PDO $pdo, string $col, string $id, array $data, ?string $owner
     return $store['rev'];
 }
 
+/**
+ * Return up to `$limit` most-recently-updated documents in a collection.
+ *
+ * @return array<int,array<string,mixed>>
+ */
 function doc_list(?PDO $pdo, string $col, int $limit = 100): array
 {
     if ($pdo) {
@@ -133,6 +156,11 @@ function doc_count(?PDO $pdo, string $col): int
     return count($store['docs'][$col] ?? []);
 }
 
+/**
+ * Return the latest sync revision and distinct collections changed after `$sinceRev`.
+ *
+ * @return array{rev:int,changedCols:array<int,string>}
+ */
 function changes_since(?PDO $pdo, int $sinceRev): array
 {
     if ($pdo) {

@@ -32,6 +32,7 @@ import { applyTheme, getInitialTheme, ThemeMode } from './lib/theme';
 import { DEFAULT_APP_SETTINGS, LANG_META, speakText, UI_LABELS } from './lib/i18n';
 import { usePwaInstall } from './lib/usePwaInstall';
 import { parseVoiceCommand } from './lib/voiceCommands';
+import { runStructuredAnalysis } from './lib/analyzer';
 import { createMayaPack, createTeamPack } from './data/demoPacks';
 import { BottomTabs } from './components/BottomTabs';
 import { SwingingDrawer } from './components/SwingingDrawer';
@@ -227,8 +228,20 @@ export default function App() {
       id: `src-${Date.now()}`,
       uploadedAt: new Date().toISOString(),
     };
-    persistWorkspace({ ...workspace, sources: [created, ...workspace.sources] });
-    showToast(`Added "${created.name}" (${created.lineCount} lines)`);
+    const nextSources = [created, ...workspace.sources];
+    const computed = runStructuredAnalysis(nextSources, workspace.currency);
+    persistWorkspace({
+      ...workspace,
+      sources: nextSources,
+      monthly: computed.monthly,
+      thinFlags: computed.thinFlags,
+      insights: computed.insights,
+      plan: computed.plan,
+      headlineSummary: computed.headlineSummary,
+      honestCaveat: computed.honestCaveat,
+      lastAnalyzedAt: new Date().toISOString(),
+    });
+    showToast(`Added "${created.name}" & recomputed ${computed.insights.length} insights`);
   };
 
   const handleTogglePrivate = (sourceId: string) => {
@@ -285,8 +298,20 @@ export default function App() {
   };
 
   const handleDeleteSource = (sourceId: string) => {
-    persistWorkspace({ ...workspace, sources: workspace.sources.filter((s) => s.id !== sourceId) });
-    showToast('Source removed');
+    const nextSources = workspace.sources.filter((s) => s.id !== sourceId);
+    const computed = runStructuredAnalysis(nextSources, workspace.currency);
+    persistWorkspace({
+      ...workspace,
+      sources: nextSources,
+      monthly: computed.monthly,
+      thinFlags: computed.thinFlags,
+      insights: computed.insights,
+      plan: computed.plan,
+      headlineSummary: computed.headlineSummary,
+      honestCaveat: computed.honestCaveat,
+      lastAnalyzedAt: new Date().toISOString(),
+    });
+    showToast('Source removed & analysis updated');
   };
 
   const handleSwitchPack = async (packId: 'solo_maya' | 'team_raipur') => {
@@ -560,6 +585,9 @@ export default function App() {
 
   return (
     <div className="min-h-dvh flex flex-col">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       {/* Compact Sticky Header */}
       <header className="sticky top-0 z-30 no-print bg-panel/85 backdrop-blur-lg border-b border-line">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
@@ -670,7 +698,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-5 pb-dock">
+      <main id="main-content" tabIndex={-1} className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-5 pb-dock focus:outline-none">
         <AnimatePresence mode="wait">
           <motion.div
             key={tab}
@@ -875,6 +903,9 @@ export default function App() {
             className="fixed top-20 left-1/2 -translate-x-1/2 z-50 no-print"
           >
             <div
+              role={toast.tone === 'err' ? 'alert' : 'status'}
+              aria-live={toast.tone === 'err' ? 'assertive' : 'polite'}
+              aria-atomic="true"
               className={`px-4 py-2.5 rounded-full shadow-lg text-[13px] font-bold inline-flex items-center gap-2 border ${
                 toast.tone === 'err'
                   ? 'bg-bad text-snow border-red-400'

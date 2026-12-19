@@ -110,6 +110,7 @@ const TabButton: React.FC<{
 }> = ({ label, icon: Icon, active, onClick, badge, badgeTone = 'gold' }) => (
   <button
     onClick={onClick}
+    aria-current={active ? 'page' : undefined}
     className={`relative flex-1 min-w-0 min-h-[50px] py-1.5 px-1 sm:px-2.5 rounded-[18px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
       active ? 'text-gold' : 'text-muted hover:text-foreground'
     }`}

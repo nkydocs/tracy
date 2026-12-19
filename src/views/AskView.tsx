@@ -239,8 +239,14 @@ export const AskView: React.FC<AskViewProps> = ({
         ))}
       </div>
 
-      {/* Conversation thread */}
-      <div className="rounded-[26px] bg-panel border border-line shadow-card p-4 sm:p-5 space-y-4 min-h-[320px]">
+      {/* Conversation thread (accessible live log for screen readers) */}
+      <div
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions text"
+        aria-label="Conversation history"
+        className="rounded-[26px] bg-panel border border-line shadow-card p-4 sm:p-5 space-y-4 min-h-[320px]"
+      >
         {workspace.messages.map((m) => {
           const shownText = translated[m.id]?.text || m.text;
           return (

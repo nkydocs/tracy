@@ -75,6 +75,31 @@ html.light {
     z-index: 1;
     min-height: 100dvh;
   }
+
+  /* High-contrast keyboard focus ring across Night & Day themes */
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-gold));
+    outline-offset: 2px;
+  }
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 12px;
+  z-index: 9999;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgb(var(--c-gold));
+  color: #0B070D;
+  font-weight: 800;
+  font-size: 13px;
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+
+.skip-link:focus {
+  top: 12px;
 }
 
 .hero-surface {
