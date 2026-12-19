@@ -3,6 +3,7 @@ import { ArrowLeft, ShieldCheck, Printer, Download } from 'lucide-react';
 import { api } from '../lib/api';
 import { RedactedStorySnapshot } from '../types';
 import { generateStandaloneStoryHtml } from '../lib/privacy';
+import { StoryCardsGallery } from './StoryView';
 
 export const SharedStoryView: React.FC<{ slug: string; onBack: () => void }> = ({ slug, onBack }) => {
   const [snapshot, setSnapshot] = useState<RedactedStorySnapshot | null>(null);
@@ -86,35 +87,7 @@ export const SharedStoryView: React.FC<{ slug: string; onBack: () => void }> = (
         <p className="text-[14px] text-muted mt-2">{snapshot.subtitle}</p>
       </header>
 
-      <div className="space-y-4">
-        {snapshot.slides.map((s, idx) => (
-          <article key={s.id} className="rounded-[24px] bg-panel border border-line p-6 shadow-card">
-            <div className="flex justify-between text-[10.5px] font-bold uppercase tracking-[0.12em] text-gold mb-2">
-              <span>{s.kicker}</span>
-              <span className="font-mono text-dim">
-                0{idx + 1} / 0{snapshot.slides.length}
-              </span>
-            </div>
-            <h2 className="font-display text-[19px] uppercase leading-tight text-foreground">{s.headline}</h2>
-            <p className="mt-2.5 text-[14.5px] text-muted leading-relaxed whitespace-pre-line">{s.body}</p>
-            {s.stat && (
-              <div className="mt-4 inline-flex items-baseline gap-2.5 bg-panel-2 border border-line px-3.5 py-2 rounded-xl">
-                <span className="font-display text-[18px] text-gold">{s.stat}</span>
-                <span className="text-[12px] text-muted">{s.statLabel}</span>
-              </div>
-            )}
-            {s.citations.length > 0 && (
-              <div className="mt-4 pt-3 border-t border-line space-y-1.5">
-                {s.citations.map((c) => (
-                  <div key={c.id} className="text-[11.5px] font-mono bg-ink-2 border border-line rounded-lg px-2.5 py-1.5 text-muted">
-                    <b className="text-foreground">{c.sourceName}:{c.lineStart}</b> — “{c.quote}”
-                  </div>
-                ))}
-              </div>
-            )}
-          </article>
-        ))}
-      </div>
+      <StoryCardsGallery slides={snapshot.slides} defaultMode="swipe" />
     </div>
   );
 };
