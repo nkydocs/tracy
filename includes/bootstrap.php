@@ -11,6 +11,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/jwt.php';
 require_once __DIR__ . '/http.php';
+require_once __DIR__ . '/seed_public.php';
 
 const TRACY_AVAILABLE_MODELS = [
     ['id' => 'gemini-4-hydrogen', 'label' => 'Gemini 4 Hydrogen (Recommended)', 'note' => 'Fast, balanced reasoning'],
@@ -197,6 +198,7 @@ function tracy_bootstrap(): array
     }
 
     seed_default_users($pdo);
+    seed_public_showcase_once($pdo);
 
     $priv = doc_get($pdo, 'config', 'configPrivate');
     if (!$priv) {
