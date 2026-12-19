@@ -158,11 +158,41 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </button>
           </form>
 
-          <div className="rounded-2xl bg-ink-2/70 border border-line p-3 text-[11.5px] font-mono text-muted flex items-center justify-between gap-2">
-            <span>
-              Demo: <strong className="text-foreground">{mode === 'admin' ? 'admin' : 'user'}</strong>
-            </span>
-            <span className="text-dim">JWT · HS256 · RBAC</span>
+          <div className="rounded-2xl bg-ink-2/70 border border-line p-3.5 text-[11.5px] font-mono text-muted space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
+                <span>
+                  {mode === 'admin' ? 'Admin' : 'User'}:{' '}
+                  <strong className="text-foreground select-all">
+                    {mode === 'admin' ? 'admin' : 'user'}
+                  </strong>
+                </span>
+                <span>
+                  Pass:{' '}
+                  <strong className={`select-all ${mode === 'admin' ? 'text-rose' : 'text-gold'}`}>
+                    {mode === 'admin' ? 'admin@007' : 'mainpass@007'}
+                  </strong>
+                </span>
+              </div>
+              <span className="text-dim">JWT · HS256</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setUsername(mode === 'admin' ? 'admin' : 'user');
+                setPassword(mode === 'admin' ? 'admin@007' : 'mainpass@007');
+                setError('');
+              }}
+              className={`w-full min-h-[34px] rounded-xl bg-panel-2 border border-line-2 text-[11px] font-sans font-bold text-foreground transition-colors ${
+                mode === 'admin'
+                  ? 'hover:bg-berry hover:text-snow hover:border-berry'
+                  : 'hover:bg-gold hover:text-[#0B070D] hover:border-gold'
+              }`}
+            >
+              {mode === 'admin'
+                ? 'Auto-fill Demo Admin Credentials'
+                : 'Auto-fill Demo User Credentials'}
+            </button>
           </div>
         </div>
       </div>
