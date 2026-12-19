@@ -287,7 +287,7 @@ export default function App() {
         { id: `msg-a-${Date.now() + 1}`, role: 'assistant' as const, text: replyText, engine: 'Voice Command', createdAt: new Date().toISOString() },
       ];
       persistWorkspace({ ...workspace, messages: nextMsgs });
-      setDrawer({ type: 'source', source: cmd.source });
+      window.setTimeout(() => setDrawer({ type: 'source', source: cmd.source }), 40);
       showToast(`Opened ${cmd.source.name}`);
       if (viaVoice && appSettings.enableTts) speakText(replyText, askLang);
       return;

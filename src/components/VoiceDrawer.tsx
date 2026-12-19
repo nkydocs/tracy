@@ -106,8 +106,8 @@ export const VoiceDrawerBody: React.FC<VoiceDrawerBodyProps> = ({
         setListening(false);
         const text = finalRef.current.trim();
         if (autoSend && text) {
-          onSubmit(text, lang);
           onClose();
+          onSubmit(text, lang);
         }
       };
 
@@ -243,8 +243,8 @@ export const VoiceDrawerBody: React.FC<VoiceDrawerBodyProps> = ({
             disabled={!displayText}
             onClick={() => {
               stopRec();
-              onSubmit(displayText, lang);
               onClose();
+              onSubmit(displayText, lang);
             }}
             className="min-h-[48px] px-4 rounded-2xl bg-gold hover:bg-gold-2 disabled:opacity-40 text-[#0B070D] font-extrabold text-[13px] inline-flex items-center gap-1.5 shrink-0"
           >
@@ -271,8 +271,8 @@ export const VoiceDrawerBody: React.FC<VoiceDrawerBodyProps> = ({
               type="button"
               onClick={() => {
                 stopRec();
-                onSubmit(q, lang);
                 onClose();
+                onSubmit(q, lang);
               }}
               className="min-h-[36px] px-3 py-1 rounded-full bg-panel-2 hover:bg-gold/15 border border-line hover:border-gold/50 text-[12px] font-semibold text-foreground transition-colors"
             >
