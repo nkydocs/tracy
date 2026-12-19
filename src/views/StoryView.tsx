@@ -109,8 +109,9 @@ export const StoryCardsGallery: React.FC<{
   showFileShare?: boolean;
   onToggleFileShare?: (source: SourceDocument) => void;
   onCitationClick?: (citation: Citation) => void;
+  onExitFullscreen?: () => void;
   defaultMode?: StoryLayoutMode;
-}> = ({ slides, workspace, showFileShare = true, onToggleFileShare, onCitationClick, defaultMode = 'swipe' }) => {
+}> = ({ slides, workspace, showFileShare = true, onToggleFileShare, onCitationClick, onExitFullscreen, defaultMode = 'swipe' }) => {
   const [mode, setMode] = useState<StoryLayoutMode>(defaultMode);
   const [lastDetailMode, setLastDetailMode] = useState<'grid' | 'list' | 'carousel'>(
     defaultMode === 'swipe' ? 'grid' : defaultMode
@@ -314,6 +315,7 @@ export const StoryCardsGallery: React.FC<{
     setFullscreen(false);
     setPlaying(false);
     setMode(lastDetailMode);
+    onExitFullscreen?.();
   };
 
   const modes: Array<{ key: StoryLayoutMode; label: string; icon: React.ComponentType<{ className?: string }> }> = [

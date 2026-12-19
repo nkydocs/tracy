@@ -415,6 +415,81 @@ switch ($action) {
         if (!$item || empty($item['enabled'])) bad('This public file link is disabled or does not exist.', 404);
         ok($item);
 
+    case 'public.feed':
+        // Strictly returns ONLY explicitly published stories & enabled public files (zero private data!)
+        $announcements = [];
+        foreach (doc_list($pdo, 'shares', 30) as $sh) {
+            $snap = $sh['snapshot'] ?? null;
+            if (!is_array($snap)) continue;
+            $announcements[] = [
+                'id' => (string)($snap['slug'] ?? $sh['id'] ?? ''),
+                'slug' => (string)($snap['slug'] ?? $sh['id'] ?? ''),
+                'title' => (string)($snap['title'] ?? 'Public Year Story'),
+                'subtitle' => (string)($snap['subtitle'] ?? ''),
+                'year' => (string)($snap['year'] ?? '2026'),
+                'slideCount' => count($snap['slides'] ?? []),
+                'strippedCount' => (int)($snap['strippedCount'] ?? 0),
+                'publishedAt' => (string)($sh['publishedAt'] ?? gmdate('c')),
+                'slides' => array_slice($snap['slides'] ?? [], 0, 6),
+                'url' => '/share/' . (string)($snap['slug'] ?? $sh['id'] ?? ''),
+            ];
+        }
+        usort($announcements, fn($a, $b) => strcmp($b['publishedAt'], $a['publishedAt']));
+
+        $files = [];
+        $events = [];
+        foreach (doc_list($pdo, 'fileShares', 60) as $fs) {
+            if (empty($fs['enabled']) || !is_array($fs['file'] ?? null)) continue;
+            $f = $fs['file'];
+            $slug = (string)($fs['slug'] ?? $fs['id'] ?? '');
+            $files[] = [
+                'id' => $slug,
+                'slug' => $slug,
+                'name' => (string)($f['name'] ?? 'file'),
+                'kind' => (string)($f['kind'] ?? 'note'),
+                'dateRange' => (string)($f['dateRange'] ?? '2026'),
+                'lineCount' => (int)($f['lineCount'] ?? 0),
+                'strippedCount' => (int)($f['strippedCount'] ?? 0),
+                'updatedAt' => (string)($fs['updatedAt'] ?? gmdate('c')),
+                'url' => '/file/' . $slug,
+            ];
+            // Extract public dated events from enabled files only
+            $content = (string)($f['content'] ?? '');
+            $lines = explode("\n", $content);
+            foreach ($lines as $idx => $ln) {
+                if (str_contains($ln, '[private passage removed]')) continue;
+                if (preg_match('/^SUMMARY:(.+)$/i', trim($ln), $sm)) {
+                    $dt = '';
+                    if ($idx > 0 && preg_match('/DTSTART:(\d{4})(\d{2})(\d{2})/i', $lines[$idx - 1], $dm)) {
+                        $dt = "{$dm[1]}-{$dm[2]}-{$dm[3]}";
+                    }
+                    $events[] = [
+                        'id' => "ev-{$slug}-{$idx}",
+                        'date' => $dt ?: (string)($f['dateRange'] ?? '2026'),
+                        'title' => trim($sm[1]),
+                        'sourceName' => (string)($f['name'] ?? 'calendar'),
+                        'url' => '/file/' . $slug,
+                    ];
+                } elseif (preg_match('/^(20\d{2}-\d{2}-\d{2})[,:\s]+(.{6,110})/', trim($ln), $em)) {
+                    $events[] = [
+                        'id' => "ev-{$slug}-{$idx}",
+                        'date' => $em[1],
+                        'title' => trim($em[2]),
+                        'sourceName' => (string)($f['name'] ?? 'log'),
+                        'url' => '/file/' . $slug,
+                    ];
+                }
+            }
+        }
+        usort($events, fn($a, $b) => strcmp($b['date'], $a['date']));
+
+        ok([
+            'announcements' => $announcements,
+            'files' => $files,
+            'events' => array_slice($events, 0, 24),
+            'meta' => meta_of($priv, $pdo),
+        ]);
+
     case 'auth.login':
         $username = strtolower(trim((string)($body['username'] ?? '')));
         $password = (string)($body['password'] ?? '');

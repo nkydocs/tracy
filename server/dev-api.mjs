@@ -389,6 +389,59 @@ const server = http.createServer((req, res) => {
         return ok(res, item);
       }
 
+      if (action === 'public.feed') {
+        const announcements = docList(s, 'shares')
+          .filter((sh) => sh?.snapshot)
+          .map((sh) => ({
+            id: sh.snapshot.slug || '',
+            slug: sh.snapshot.slug || '',
+            title: sh.snapshot.title || 'Public Year Story',
+            subtitle: sh.snapshot.subtitle || '',
+            year: sh.snapshot.year || '2026',
+            slideCount: (sh.snapshot.slides || []).length,
+            strippedCount: sh.snapshot.strippedCount || 0,
+            publishedAt: sh.publishedAt || new Date().toISOString(),
+            slides: (sh.snapshot.slides || []).slice(0, 6),
+            url: `/share/${sh.snapshot.slug || ''}`,
+          }))
+          .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)));
+
+        const files = [];
+        const events = [];
+        for (const fsItem of docList(s, 'fileShares')) {
+          if (!fsItem?.enabled || !fsItem?.file) continue;
+          const f = fsItem.file;
+          files.push({
+            id: fsItem.slug,
+            slug: fsItem.slug,
+            name: f.name || 'file',
+            kind: f.kind || 'note',
+            dateRange: f.dateRange || '2026',
+            lineCount: f.lineCount || 0,
+            strippedCount: f.strippedCount || 0,
+            updatedAt: fsItem.updatedAt || new Date().toISOString(),
+            url: `/file/${fsItem.slug}`,
+          });
+          const lines = String(f.content || '').split('\n');
+          lines.forEach((ln, idx) => {
+            if (ln.includes('[private passage removed]')) return;
+            const t = ln.trim();
+            const sm = t.match(/^SUMMARY:(.+)$/i);
+            if (sm) {
+              let dt = '';
+              const dm = (lines[idx - 1] || '').match(/DTSTART:(\d{4})(\d{2})(\d{2})/i);
+              if (dm) dt = `${dm[1]}-${dm[2]}-${dm[3]}`;
+              events.push({ id: `ev-${fsItem.slug}-${idx}`, date: dt || f.dateRange || '2026', title: sm[1].trim(), sourceName: f.name, url: `/file/${fsItem.slug}` });
+            } else {
+              const em = t.match(/^(20\d{2}-\d{2}-\d{2})[,:\s]+(.{6,110})/);
+              if (em) events.push({ id: `ev-${fsItem.slug}-${idx}`, date: em[1], title: em[2].trim(), sourceName: f.name, url: `/file/${fsItem.slug}` });
+            }
+          });
+        }
+        events.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+        return ok(res, { announcements, files, events: events.slice(0, 24), meta: metaOf(priv) });
+      }
+
       if (action === 'auth.login') {
         const uname = String(body.username || '').trim().toLowerCase();
         const pwd = String(body.password || '');

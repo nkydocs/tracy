@@ -55,11 +55,13 @@ import { StoryView } from './views/StoryView';
 import { AdminPanelView } from './views/AdminPanelView';
 import { SharedStoryView } from './views/SharedStoryView';
 import { SharedFileView } from './views/SharedFileView';
+import { PublicHomeView } from './views/PublicHomeView';
 import { LoginView } from './views/LoginView';
 
-function parseRoute(): { page: 'app' | 'admin' | 'share' | 'file'; slug?: string } {
+function parseRoute(): { page: 'app' | 'login' | 'admin' | 'share' | 'file'; slug?: string } {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (path === '/admin' || path === '/adminpanel' || path.startsWith('/admin/')) return { page: 'admin' };
+  if (path === '/login') return { page: 'login' };
   const match = path.match(/^\/share\/([^/]+)$/);
   if (match) return { page: 'share', slug: decodeURIComponent(match[1]) };
   const fmatch = path.match(/^\/file\/([^/]+)$/);
@@ -480,18 +482,33 @@ export default function App() {
     );
   }
 
-  // User App route — requires login (`user` / `mainpass@007` or `admin`)
-  if (!user) {
+  // Dedicated login route
+  if (route.page === 'login') {
     return (
       <LoginView
         mode="user"
         theme={theme}
         onToggleTheme={toggleTheme}
-        onSwitchMode={(m) => navigate(m === 'admin' ? '/admin' : '/')}
+        onSwitchMode={(m) => navigate(m === 'admin' ? '/admin' : '/login')}
         onSuccess={(u) => {
           setUser(u);
-          navigate(u.role === 'admin' ? '/' : '/');
+          navigate('/');
         }}
+      />
+    );
+  }
+
+  // Public Homepage at `/` when logged OUT — shows ONLY public Announcements, Files & Events!
+  if (!user) {
+    return (
+      <PublicHomeView
+        theme={theme}
+        appName={appSettings.appName}
+        tagline={appSettings.tagline}
+        showInstall={appSettings.showInstallPrompt && !pwa.isInstalled}
+        onToggleTheme={toggleTheme}
+        onInstall={handleInstallClick}
+        onOpenLogin={(mode) => navigate(mode === 'admin' ? '/admin' : '/login')}
       />
     );
   }

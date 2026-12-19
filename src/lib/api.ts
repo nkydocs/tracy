@@ -129,6 +129,40 @@ export const api = {
   health: () => call<{ ok: boolean; meta: AnalysisMeta; rev: number }>('public.health'),
   getShare: (slug: string) =>
     call<{ snapshot: RedactedStorySnapshot; publishedAt: string }>('public.shareGet', { slug }),
+  publicFeed: () =>
+    call<{
+      announcements: Array<{
+        id: string;
+        slug: string;
+        title: string;
+        subtitle: string;
+        year: string;
+        slideCount: number;
+        strippedCount: number;
+        publishedAt: string;
+        slides: any[];
+        url: string;
+      }>;
+      files: Array<{
+        id: string;
+        slug: string;
+        name: string;
+        kind: string;
+        dateRange: string;
+        lineCount: number;
+        strippedCount: number;
+        updatedAt: string;
+        url: string;
+      }>;
+      events: Array<{
+        id: string;
+        date: string;
+        title: string;
+        sourceName: string;
+        url: string;
+      }>;
+      meta: AnalysisMeta;
+    }>('public.feed'),
   getPublicFile: (slug: string) =>
     call<{
       enabled: boolean;
