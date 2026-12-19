@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { Citation, PrivacyRules, RedactedStorySnapshot, SourceDocument, StorySlide, WorkspaceState } from '../types';
 import { buildRedactedStorySnapshot, generateStandaloneStoryHtml } from '../lib/privacy';
+import { getToken } from '../lib/api';
 import { CitationChip } from '../components/CitationChip';
 
 export type StoryLayoutMode = 'grid' | 'list' | 'carousel' | 'swipe';
@@ -768,8 +769,8 @@ export const StoryCardsGallery: React.FC<{
                         <p className="text-[12px] text-white/60 italic">Note: {current.honestCaveat}</p>
                       )}
 
-                      {/* Per-file Public Share Enable/Disable + Multi-Medium Share Links inside Story Mode */}
-                      {showFileShare && onToggleFileShare && uniqueFilesFor(current).length > 0 && (
+                      {/* Per-file Public Share Enable/Disable + Multi-Medium Share Links — LOGGED-IN USERS ONLY */}
+                      {showFileShare && Boolean(getToken()) && onToggleFileShare && uniqueFilesFor(current).length > 0 && (
                         <div
                           className="pt-3 border-t border-white/15 space-y-2"
                           onPointerDown={(e) => e.stopPropagation()}
