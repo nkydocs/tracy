@@ -382,6 +382,11 @@ const server = http.createServer((req, res) => {
         const item = docGet(s, 'shares', String(body.slug || ''));
         return item ? ok(res, item) : bad(res, 'Shared story not found.', 404);
       }
+      if (action === 'public.fileGet') {
+        const item = docGet(s, 'fileShares', String(body.slug || ''));
+        if (!item || !item.enabled) return bad(res, 'This public file link is disabled or does not exist.', 404);
+        return ok(res, item);
+      }
 
       if (action === 'auth.login') {
         const uname = String(body.username || '').trim().toLowerCase();
@@ -497,6 +502,39 @@ const server = http.createServer((req, res) => {
         docSet(s, 'shares', slug, { snapshot: snap, publishedAt });
         audit(s, 'story.publish', 'privacy-shield', 'ok', 4, `Published ${slug}`);
         return ok(res, { slug, url: `/share/${slug}`, publishedAt, strippedCount: snap.strippedCount || 0 });
+      }
+
+      if (action === 'file.shareToggle') {
+        const enabled = Boolean(body.enabled);
+        const slug = String(body.existingSlug || '').replace(/[^a-zA-Z0-9_-]/g, '') || `file-${crypto.randomBytes(4).toString('hex')}`;
+        const rawLines = String(body.content || '').split('\n');
+        let inPriv = false;
+        let stripped = 0;
+        const clean = rawLines.map((ln) => {
+          if (/\[PRIVATE\]/i.test(ln)) inPriv = true;
+          if (inPriv || /#private/i.test(ln)) {
+            stripped++;
+            if (/\[\/PRIVATE\]/i.test(ln)) inPriv = false;
+            return '[private passage removed]';
+          }
+          return ln;
+        });
+        const updatedAt = new Date().toISOString();
+        docSet(s, 'fileShares', slug, {
+          enabled,
+          slug,
+          updatedAt,
+          file: {
+            name: String(body.name || 'file.txt'),
+            kind: String(body.kind || 'note'),
+            dateRange: String(body.dateRange || '2026'),
+            lineCount: clean.length,
+            strippedCount: stripped,
+            content: clean.join('\n'),
+          },
+        });
+        audit(s, 'file.shareToggle', enabled ? 'public-on' : 'public-off', 'ok', 3, `${slug} · ${body.name || ''}`);
+        return ok(res, { enabled, slug, url: `/file/${slug}`, strippedCount: stripped, updatedAt });
       }
 
       // Admin actions (RBAC)

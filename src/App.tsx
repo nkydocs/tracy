@@ -54,13 +54,16 @@ import { PlanView } from './views/PlanView';
 import { StoryView } from './views/StoryView';
 import { AdminPanelView } from './views/AdminPanelView';
 import { SharedStoryView } from './views/SharedStoryView';
+import { SharedFileView } from './views/SharedFileView';
 import { LoginView } from './views/LoginView';
 
-function parseRoute(): { page: 'app' | 'admin' | 'share'; slug?: string } {
+function parseRoute(): { page: 'app' | 'admin' | 'share' | 'file'; slug?: string } {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (path === '/admin' || path === '/adminpanel' || path.startsWith('/admin/')) return { page: 'admin' };
   const match = path.match(/^\/share\/([^/]+)$/);
   if (match) return { page: 'share', slug: decodeURIComponent(match[1]) };
+  const fmatch = path.match(/^\/file\/([^/]+)$/);
+  if (fmatch) return { page: 'file', slug: decodeURIComponent(fmatch[1]) };
   return { page: 'app' };
 }
 
@@ -214,6 +217,44 @@ export default function App() {
     persistWorkspace({ ...workspace, sources: nextSources });
     const target = nextSources.find((s) => s.id === sourceId);
     showToast(target?.isPrivate ? 'Locked Private — excluded from Story' : 'Marked Shareable');
+  };
+
+  const handleToggleFileShare = async (source: SourceDocument) => {
+    const nextEnabled = !(source.publicShare?.enabled);
+    try {
+      const res = await api.toggleFileShare({
+        sourceId: source.id,
+        name: source.name,
+        kind: source.kind,
+        dateRange: source.dateRange,
+        content: source.content,
+        enabled: nextEnabled,
+        existingSlug: source.publicShare?.slug,
+      });
+      const fullUrl = `${window.location.origin}${res.url}`;
+      const nextSources = workspace.sources.map((s) =>
+        s.id === source.id
+          ? {
+              ...s,
+              publicShare: {
+                enabled: res.enabled,
+                slug: res.slug,
+                url: fullUrl,
+                strippedCount: res.strippedCount,
+                updatedAt: res.updatedAt,
+              },
+            }
+          : s
+      );
+      await persistWorkspace({ ...workspace, sources: nextSources });
+      showToast(
+        res.enabled
+          ? `Public link enabled for ${source.name}${res.strippedCount ? ` (${res.strippedCount} private lines stripped)` : ''}`
+          : `Public link disabled for ${source.name}`
+      );
+    } catch (err: any) {
+      showToast(err.message || 'Could not update share link', 'err');
+    }
   };
 
   const handleDeleteSource = (sourceId: string) => {
@@ -395,9 +436,12 @@ export default function App() {
     }
   };
 
-  // Public shared story — no login required!
+  // Public shared story or single file — no login required!
   if (route.page === 'share' && route.slug) {
     return <SharedStoryView slug={route.slug} onBack={() => navigate('/')} />;
+  }
+  if (route.page === 'file' && route.slug) {
+    return <SharedFileView slug={route.slug} onBack={() => navigate('/')} />;
   }
 
   if (!authReady) {
@@ -583,6 +627,7 @@ export default function App() {
                 onOpenUpload={() => setDrawer({ type: 'upload' })}
                 onOpenSource={(source) => setDrawer({ type: 'source', source })}
                 onTogglePrivate={handleTogglePrivate}
+                onToggleFileShare={handleToggleFileShare}
                 onDeleteSource={handleDeleteSource}
                 onAnalyze={handleAnalyze}
                 onSwitchPack={handleSwitchPack}

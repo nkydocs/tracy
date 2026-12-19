@@ -408,6 +408,12 @@ switch ($action) {
         if (!$item) bad('Shared story not found.', 404);
         ok($item);
 
+    case 'public.fileGet':
+        $slug = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($body['slug'] ?? ''));
+        $item = $slug ? doc_get($pdo, 'fileShares', $slug) : null;
+        if (!$item || empty($item['enabled'])) bad('This public file link is disabled or does not exist.', 404);
+        ok($item);
+
     case 'auth.login':
         $username = strtolower(trim((string)($body['username'] ?? '')));
         $password = (string)($body['password'] ?? '');
@@ -562,6 +568,49 @@ switch ($action) {
         doc_set($pdo, 'shares', $slug, ['snapshot' => $snap, 'publishedAt' => $publishedAt], (string)$c['sub']);
         audit_log($pdo, 'story.publish', 'privacy-shield', 'ok', 4, "Published {$slug}");
         ok(['slug' => $slug, 'url' => '/share/' . $slug, 'publishedAt' => $publishedAt, 'strippedCount' => (int)($snap['strippedCount'] ?? 0)]);
+
+    case 'file.shareToggle':
+        $c = require_auth($claims);
+        $enabled = !empty($body['enabled']);
+        $slug = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($body['existingSlug'] ?? ''));
+        if ($slug === '') $slug = 'file-' . bin2hex(random_bytes(4));
+        $rawContent = (string)($body['content'] ?? '');
+        $lines = explode("\n", $rawContent);
+        $clean = [];
+        $stripped = 0;
+        $inPriv = false;
+        foreach ($lines as $ln) {
+            if (stripos($ln, '[PRIVATE]') !== false) $inPriv = true;
+            if ($inPriv || stripos($ln, '#private') !== false) {
+                $stripped++;
+                $clean[] = '[private passage removed]';
+                if (stripos($ln, '[/PRIVATE]') !== false) $inPriv = false;
+                continue;
+            }
+            $clean[] = $ln;
+        }
+        $updatedAt = gmdate('c');
+        doc_set($pdo, 'fileShares', $slug, [
+            'enabled' => $enabled,
+            'slug' => $slug,
+            'updatedAt' => $updatedAt,
+            'file' => [
+                'name' => (string)($body['name'] ?? 'file.txt'),
+                'kind' => (string)($body['kind'] ?? 'note'),
+                'dateRange' => (string)($body['dateRange'] ?? '2026'),
+                'lineCount' => count($clean),
+                'strippedCount' => $stripped,
+                'content' => implode("\n", $clean),
+            ],
+        ], (string)$c['sub']);
+        audit_log($pdo, 'file.shareToggle', $enabled ? 'public-on' : 'public-off', 'ok', 3, "{$slug} · " . (string)($body['name'] ?? ''));
+        ok([
+            'enabled' => $enabled,
+            'slug' => $slug,
+            'url' => '/file/' . $slug,
+            'strippedCount' => $stripped,
+            'updatedAt' => $updatedAt,
+        ]);
 
     case 'admin.overview':
         require_admin($claims);

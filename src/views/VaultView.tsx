@@ -1,13 +1,18 @@
 import React, { useState } from 'react';
 import {
+  Check,
+  Copy,
+  ExternalLink,
   FileSpreadsheet,
   FileText,
   Calendar,
   BookOpen,
+  Globe,
   Lock,
   Unlock,
   Plus,
   RefreshCw,
+  Share2,
   Trash2,
   Sparkles,
   Users,
@@ -24,6 +29,7 @@ interface VaultViewProps {
   onOpenUpload: () => void;
   onOpenSource: (source: SourceDocument) => void;
   onTogglePrivate: (sourceId: string) => void;
+  onToggleFileShare: (source: SourceDocument) => void;
   onDeleteSource: (sourceId: string) => void;
   onAnalyze: () => void;
   onSwitchPack: (packId: 'solo_maya' | 'team_raipur') => void;
@@ -48,11 +54,13 @@ export const VaultView: React.FC<VaultViewProps> = ({
   onOpenUpload,
   onOpenSource,
   onTogglePrivate,
+  onToggleFileShare,
   onDeleteSource,
   onAnalyze,
   onSwitchPack,
 }) => {
   const [filter, setFilter] = useState<'all' | 'public' | 'private'>(defaultFilter);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   React.useEffect(() => {
     setFilter(defaultFilter);
@@ -209,16 +217,29 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 </div>
               )}
 
-              <div className="mt-4 pt-3 border-t border-line flex items-center justify-between gap-2">
-                <button
-                  onClick={() => onOpenSource(doc)}
-                  className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-panel-2 hover:bg-line border border-line text-foreground text-[12px] font-bold inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <Eye className="h-3.5 w-3.5 text-gold" /> Inspect Lines
-                </button>
+              <div className="mt-4 pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    onClick={() => onOpenSource(doc)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-panel-2 hover:bg-line border border-line text-foreground text-[12px] font-bold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Eye className="h-3.5 w-3.5 text-gold" /> Inspect
+                  </button>
+                  <button
+                    onClick={() => onToggleFileShare(doc)}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-xl text-[12px] font-bold inline-flex items-center gap-1.5 transition-colors border ${
+                      doc.publicShare?.enabled
+                        ? 'bg-leaf text-snow border-emerald-500'
+                        : 'bg-panel-2 border-line text-muted hover:text-gold hover:border-gold/50'
+                    }`}
+                  >
+                    {doc.publicShare?.enabled ? <Globe className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
+                    {doc.publicShare?.enabled ? 'Public ON' : 'Share'}
+                  </button>
+                </div>
                 <button
                   onClick={() => onTogglePrivate(doc.id)}
-                  className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-[12px] font-bold inline-flex items-center gap-1.5 transition-colors border ${
+                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-[12px] font-bold inline-flex items-center gap-1.5 transition-colors border ${
                     doc.isPrivate
                       ? 'bg-gold/20 border-gold/50 text-gold hover:bg-gold/30'
                       : 'bg-panel-2 border-line text-muted hover:text-foreground'
@@ -228,6 +249,36 @@ export const VaultView: React.FC<VaultViewProps> = ({
                   {doc.isPrivate ? 'Make Public' : 'Lock Private'}
                 </button>
               </div>
+
+              {doc.publicShare?.enabled && doc.publicShare.url && (
+                <div className="mt-2.5 rounded-xl bg-ink-2 border border-good/35 px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] text-good truncate">
+                    {doc.publicShare.url}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(doc.publicShare!.url);
+                        setCopiedId(doc.id);
+                        setTimeout(() => setCopiedId((x) => (x === doc.id ? null : x)), 1500);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-panel-2 border border-line text-[10.5px] font-bold text-foreground inline-flex items-center gap-1"
+                    >
+                      {copiedId === doc.id ? <Check className="h-3 w-3 text-good" /> : <Copy className="h-3 w-3" />}
+                      {copiedId === doc.id ? 'Copied' : 'Copy'}
+                    </button>
+                    <a
+                      href={doc.publicShare.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-2 py-1 rounded-lg bg-gold text-[#0B070D] text-[10.5px] font-extrabold inline-flex items-center gap-1"
+                    >
+                      Open <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                </div>
+              )}
             </article>
           );
         })}

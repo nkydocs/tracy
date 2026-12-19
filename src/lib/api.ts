@@ -129,6 +129,35 @@ export const api = {
   health: () => call<{ ok: boolean; meta: AnalysisMeta; rev: number }>('public.health'),
   getShare: (slug: string) =>
     call<{ snapshot: RedactedStorySnapshot; publishedAt: string }>('public.shareGet', { slug }),
+  getPublicFile: (slug: string) =>
+    call<{
+      enabled: boolean;
+      updatedAt: string;
+      file: {
+        name: string;
+        kind: string;
+        dateRange: string;
+        lineCount: number;
+        strippedCount: number;
+        content: string;
+      };
+    }>('public.fileGet', { slug }),
+  toggleFileShare: (payload: {
+    sourceId: string;
+    name: string;
+    kind: string;
+    dateRange: string;
+    content: string;
+    enabled: boolean;
+    existingSlug?: string;
+  }) =>
+    call<{
+      enabled: boolean;
+      slug: string;
+      url: string;
+      strippedCount: number;
+      updatedAt: string;
+    }>('file.shareToggle', payload),
 
   // Auth (Collecto JWT)
   login: (username: string, password: string) =>

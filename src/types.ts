@@ -12,6 +12,13 @@ export interface SourceDocument {
   tags: string[];
   uploadedAt: string;
   summary?: string;
+  publicShare?: {
+    enabled: boolean;
+    slug: string;
+    url: string;
+    strippedCount: number;
+    updatedAt: string;
+  } | null;
 }
 
 export type InsightCategory = 'pattern' | 'turning_point' | 'blind_spot';
