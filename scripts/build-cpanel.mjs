@@ -8,7 +8,8 @@ const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 const DEPLOY = path.join(ROOT, 'deploy');
 const STAGE = path.join(DEPLOY, 'tracy-upload');
-const ZIP_PATH = path.join(DEPLOY, 'tracy-cpanel.zip');
+const ZIP_PATH = path.join(DEPLOY, 'tracy-cpanel-v3.zip');
+const ZIP_LATEST_PATH = path.join(DEPLOY, 'tracy-cpanel.zip');
 
 if (!fs.existsSync(DIST)) {
   console.error('dist/ not found — run npm run build first.');
@@ -68,5 +69,7 @@ $zip.Dispose()
   execSync(`cd "${STAGE}" && zip -r "${ZIP_PATH}" .`, { stdio: 'inherit' });
 }
 
+fs.copyFileSync(ZIP_PATH, ZIP_LATEST_PATH);
 const sizeKb = Math.round(fs.statSync(ZIP_PATH).size / 1024);
-console.log(`\n✅ Created Linux/cPanel-safe zip bundle: ${ZIP_PATH} (${sizeKb} KB)`);
+console.log(`\n✅ Created Linux/cPanel-safe v3 bundle: ${ZIP_PATH} (${sizeKb} KB)`);
+console.log(`✅ Updated latest alias: ${ZIP_LATEST_PATH}`);

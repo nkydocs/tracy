@@ -3,7 +3,7 @@ import { AppSettings, LangCode, TabKey } from '../types';
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   appName: 'Tracy',
   tagline: 'Year-in-Review Analyst',
-  version: '2.0.0',
+  version: '3.0.0',
   defaultLang: 'en',
   enableVoice: true,
   autoSendVoice: true,

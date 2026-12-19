@@ -2,7 +2,7 @@
 
 ## Step 1 — Upload & Extract (1 minute)
 1. In **cPanel → File Manager**, open your subdomain document root (`/tracy`).
-2. Upload **`deploy/tracy-cpanel.zip`** and click **Extract** right inside `/tracy`.
+2. Upload **`deploy/tracy-cpanel-v3.zip`** and click **Extract** right inside `/tracy`.
    - Confirm `index.html`, `.htaccess`, `assets/`, `api/`, `includes/`, and `install/` sit directly inside `/tracy`.
 
 ## Step 2 — Run the Step-by-Step Installer (`/install`)

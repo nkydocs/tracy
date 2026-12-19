@@ -533,7 +533,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <section className="rounded-[26px] bg-panel border border-line p-5 sm:p-6 shadow-card space-y-5">
                   <div>
                     <h2 className="font-display text-[19px] uppercase inline-flex items-center gap-2">
-                      <Mic className="h-5 w-5 text-gold" /> Voice, Language &amp; Branding (v2.0)
+                      <Mic className="h-5 w-5 text-gold" /> Voice, Language &amp; Branding (v3.0)
                     </h2>
                     <p className="text-[12.5px] text-muted mt-1">
                       Customize realtime English / Hinglish / हिन्दी translation, voice asking, TTS speak-back, and app title live.

@@ -1,5 +1,5 @@
-/* Tracy v2.1 — Lightweight PWA Service Worker (enables Download & Install) */
-const CACHE = 'tracy-pwa-v2';
+/* Tracy v3.0 — Lightweight PWA Service Worker (enables Download & Install) */
+const CACHE = 'tracy-pwa-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
