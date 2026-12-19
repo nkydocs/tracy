@@ -57,12 +57,14 @@ import { AdminPanelView } from './views/AdminPanelView';
 import { SharedStoryView } from './views/SharedStoryView';
 import { SharedFileView } from './views/SharedFileView';
 import { PublicHomeView } from './views/PublicHomeView';
+import { DemoVideoView } from './views/DemoVideoView';
 import { LoginView } from './views/LoginView';
 
-function parseRoute(): { page: 'app' | 'login' | 'admin' | 'share' | 'file'; slug?: string } {
+function parseRoute(): { page: 'app' | 'login' | 'admin' | 'share' | 'file' | 'demo'; slug?: string } {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (path === '/admin' || path === '/adminpanel' || path.startsWith('/admin/')) return { page: 'admin' };
   if (path === '/login') return { page: 'login' };
+  if (path === '/demo') return { page: 'demo' };
   const match = path.match(/^\/share\/([^/]+)$/);
   if (match) return { page: 'share', slug: decodeURIComponent(match[1]) };
   const fmatch = path.match(/^\/file\/([^/]+)$/);
@@ -461,6 +463,11 @@ export default function App() {
     }
   };
 
+  // Public 2-minute animated Hinglish Demo — no login required!
+  if (route.page === 'demo') {
+    return <DemoVideoView onBack={() => navigate('/')} />;
+  }
+
   // Public shared story or single file — no login required!
   if (route.page === 'share' && route.slug) {
     return <SharedStoryView slug={route.slug} onBack={() => navigate('/')} />;
@@ -533,6 +540,7 @@ export default function App() {
           onToggleTheme={toggleTheme}
           onInstall={handleInstallClick}
           onOpenLogin={(mode) => navigate(mode === 'admin' ? '/admin' : '/login')}
+          onOpenDemo={() => navigate('/demo')}
         />
         <PermissionsDrawer
           open={showPermDrawer}
@@ -829,6 +837,7 @@ export default function App() {
             onOpenLanguage={() => setDrawer({ type: 'language' })}
             onToggleTheme={toggleTheme}
             onOpenAdmin={() => navigate('/admin')}
+            onOpenDemo={() => navigate('/demo')}
             onInstall={handleInstallClick}
             onLogout={handleLogout}
             onClose={() => setDrawer({ type: 'closed' })}

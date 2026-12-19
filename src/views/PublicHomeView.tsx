@@ -29,6 +29,7 @@ interface PublicHomeViewProps {
   onToggleTheme: () => void;
   onInstall: () => void;
   onOpenLogin: (mode: 'user' | 'admin') => void;
+  onOpenDemo: () => void;
 }
 
 type FeedTab = 'all' | 'announcements' | 'files' | 'events';
@@ -41,6 +42,7 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
   onToggleTheme,
   onInstall,
   onOpenLogin,
+  onOpenDemo,
 }) => {
   const [tab, setTab] = useState<FeedTab>('all');
   const [loading, setLoading] = useState(true);
@@ -171,6 +173,12 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
               <Shield className="h-4 w-4" />
             </button>
             <button
+              onClick={onOpenDemo}
+              className="min-h-[46px] px-5 rounded-full bg-berry hover:bg-rose text-snow text-[13px] font-extrabold inline-flex items-center gap-2 shadow-sm"
+            >
+              <Play className="h-4 w-4" /> 2-Min Hinglish Demo
+            </button>
+            <button
               onClick={() => onOpenLogin('user')}
               className="min-h-[38px] px-3.5 rounded-full bg-gold hover:bg-gold-2 text-[#0B070D] text-[11.5px] font-extrabold inline-flex items-center gap-1.5"
             >
@@ -202,6 +210,12 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
                 <Play className="h-4 w-4" /> Open Story Mode ({buildPublicStorySlides(tab).length})
               </button>
             )}
+            <button
+              onClick={onOpenDemo}
+              className="min-h-[46px] px-5 rounded-full bg-berry hover:bg-rose text-snow text-[13px] font-extrabold inline-flex items-center gap-2 shadow-sm"
+            >
+              <Play className="h-4 w-4" /> 2-Min Hinglish Demo
+            </button>
             <button
               onClick={() => onOpenLogin('user')}
               className="min-h-[46px] px-5 rounded-full bg-panel-2 hover:bg-line border border-line-2 text-foreground text-[13px] font-bold inline-flex items-center gap-2"
@@ -255,6 +269,12 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
             <p className="text-[13px] text-muted max-w-md mx-auto">
               Private files stay 100% locked until you sign in and click <strong>Share</strong> on a file or <strong>Publish Safe Link</strong> on your Story.
             </p>
+            <button
+              onClick={onOpenDemo}
+              className="min-h-[46px] px-5 rounded-full bg-berry hover:bg-rose text-snow text-[13px] font-extrabold inline-flex items-center gap-2 shadow-sm"
+            >
+              <Play className="h-4 w-4" /> 2-Min Hinglish Demo
+            </button>
             <button
               onClick={() => onOpenLogin('user')}
               className="mt-2 min-h-[44px] px-5 rounded-full bg-gold text-[#0B070D] text-[13px] font-extrabold"
