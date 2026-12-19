@@ -81,11 +81,28 @@ const SLIDE_ACCENT: Record<string, { borderTop: string; borderLeft: string; text
   },
 };
 
+const MONTHS = [
+  { key: 'all', label: 'All', idx: '00' },
+  { key: 'jan', label: 'Jan', idx: '01' },
+  { key: 'feb', label: 'Feb', idx: '02' },
+  { key: 'mar', label: 'Mar', idx: '03' },
+  { key: 'apr', label: 'Apr', idx: '04' },
+  { key: 'may', label: 'May', idx: '05' },
+  { key: 'jun', label: 'Jun', idx: '06' },
+  { key: 'jul', label: 'Jul', idx: '07' },
+  { key: 'aug', label: 'Aug', idx: '08' },
+  { key: 'sep', label: 'Sep', idx: '09' },
+  { key: 'oct', label: 'Oct', idx: '10' },
+  { key: 'nov', label: 'Nov', idx: '11' },
+  { key: 'dec', label: 'Dec', idx: '12' },
+];
+
 export const StoryCardsGallery: React.FC<{
   slides: StorySlide[];
+  workspace?: WorkspaceState;
   onCitationClick?: (citation: Citation) => void;
   defaultMode?: StoryLayoutMode;
-}> = ({ slides, onCitationClick, defaultMode = 'grid' }) => {
+}> = ({ slides, workspace, onCitationClick, defaultMode = 'swipe' }) => {
   const [mode, setMode] = useState<StoryLayoutMode>(defaultMode);
   const [lastDetailMode, setLastDetailMode] = useState<'grid' | 'list' | 'carousel'>(
     defaultMode === 'swipe' ? 'grid' : defaultMode
@@ -94,9 +111,104 @@ export const StoryCardsGallery: React.FC<{
   const [activeIdx, setActiveIdx] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [playing, setPlaying] = useState(true);
+  const [monthFilter, setMonthFilter] = useState<string>('all');
+  const [dateFilter, setDateFilter] = useState<string>('');
   const carouselRef = useRef<HTMLDivElement>(null);
 
-  const safeIdx = Math.min(activeIdx, Math.max(0, slides.length - 1));
+  // Build filtered slides when a specific month or exact date is chosen inside Story Mode
+  const filteredSlides = useMemo<StorySlide[]>(() => {
+    if (monthFilter === 'all' && !dateFilter) return slides;
+    const mMeta = MONTHS.find((m) => m.key === monthFilter);
+    const needleDate = dateFilter.trim(); // YYYY-MM-DD
+    const needleMonth = mMeta && mMeta.idx !== '00' ? `-${mMeta.idx}-` : '';
+    const needleCompact = mMeta && mMeta.idx !== '00' ? `${workspace?.year || '2026'}${mMeta.idx}` : '';
+    const needleName = mMeta && mMeta.key !== 'all' ? mMeta.label.toLowerCase() : '';
+
+    const matched: StorySlide[] = [];
+
+    // 1. Matching public-safe story slides
+    for (const s of slides) {
+      const hay = `${s.kicker} ${s.headline} ${s.body} ${s.stat || ''} ${s.citations.map((c) => `${c.date} ${c.quote}`).join(' ')}`.toLowerCase();
+      if (needleDate) {
+        if (hay.includes(needleDate)) matched.push(s);
+      } else if (needleName && (hay.includes(needleName) || hay.includes(needleMonth))) {
+        matched.push(s);
+      }
+    }
+
+    // 2. Exact non-private Vault lines matching the chosen date or month!
+    if (workspace) {
+      const evidenceLines: Citation[] = [];
+      let inPriv = false;
+      for (const src of workspace.sources) {
+        if (src.isPrivate) continue;
+        inPriv = false;
+        const lines = src.content.split('\n');
+        lines.forEach((raw, idx) => {
+          if (/\[PRIVATE\]/i.test(raw)) inPriv = true;
+          const isPriv = inPriv || /#private/i.test(raw);
+          if (/\[\/PRIVATE\]/i.test(raw)) inPriv = false;
+          if (isPriv || !raw.trim()) return;
+          const hit = needleDate
+            ? raw.includes(needleDate) || raw.includes(needleDate.replace(/-/g, ''))
+            : (needleMonth && raw.includes(needleMonth)) || (needleCompact && raw.includes(needleCompact));
+          if (hit) {
+            evidenceLines.push({
+              id: `dt-${src.id}-${idx + 1}`,
+              sourceId: src.id,
+              sourceName: src.name,
+              lineStart: idx + 1,
+              lineEnd: idx + 1,
+              date: needleDate || `${workspace.year}-${mMeta?.idx || ''}`,
+              quote: raw.trim().slice(0, 180),
+            });
+          }
+        });
+      }
+
+      if (evidenceLines.length > 0) {
+        const label = needleDate || `${mMeta?.label} ${workspace.year}`;
+        matched.push({
+          id: `sl-ev-${label}`,
+          kicker: `Raw Data · ${label}`,
+          headline: `${evidenceLines.length} Public Record${evidenceLines.length === 1 ? '' : 's'} Found`,
+          body: evidenceLines.slice(0, 6).map((c) => `• ${c.sourceName}:${c.lineStart} — ${c.quote}`).join('\n'),
+          stat: `${evidenceLines.length}`,
+          statLabel: 'Non-private lines matched',
+          accent: 'pattern',
+          citations: evidenceLines.slice(0, 3),
+        });
+      }
+    }
+
+    if (matched.length === 0) {
+      const label = needleDate || `${mMeta?.label || ''} ${workspace?.year || '2026'}`.trim();
+      return [
+        {
+          id: `sl-empty-${label}`,
+          kicker: `Thin Evidence · ${label}`,
+          headline: `No public entries logged for ${label}.`,
+          body: 'Tracy refuses to invent data for missing dates. Upload a CSV, calendar, or journal note in the Vault / Private tab to fill this gap.',
+          stat: '0',
+          statLabel: 'Matching public rows',
+          accent: 'blind',
+          citations: [],
+          honestCaveat: 'Private locked files are excluded from Story Mode.',
+        },
+      ];
+    }
+
+    return matched;
+  }, [slides, workspace, monthFilter, dateFilter]);
+
+  const activeSlides = filteredSlides;
+  const safeIdx = Math.min(activeIdx, Math.max(0, activeSlides.length - 1));
+
+  // Reset slide index when filter changes
+  useEffect(() => {
+    setActiveIdx(0);
+    setDirection(1);
+  }, [monthFilter, dateFilter]);
 
   // Lock body scroll & wire keyboard arrows/ESC while full-screen story is open
   useEffect(() => {
@@ -109,7 +221,7 @@ export const StoryCardsGallery: React.FC<{
         setMode(lastDetailMode);
       } else if (e.key === 'ArrowRight') {
         setDirection(1);
-        setActiveIdx((i) => Math.min(slides.length - 1, i + 1));
+        setActiveIdx((i) => Math.min(activeSlides.length - 1, i + 1));
       } else if (e.key === 'ArrowLeft') {
         setDirection(-1);
         setActiveIdx((i) => Math.max(0, i - 1));
@@ -123,23 +235,23 @@ export const StoryCardsGallery: React.FC<{
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
     };
-  }, [fullscreen, lastDetailMode, slides.length]);
+  }, [fullscreen, lastDetailMode, activeSlides.length]);
 
   // Auto-advance timer in full-screen Story mode when Playing
   useEffect(() => {
-    if (!fullscreen || !playing || slides.length <= 1) return;
+    if (!fullscreen || !playing || activeSlides.length <= 1) return;
     const t = window.setInterval(() => {
       setDirection(1);
       setActiveIdx((i) => {
-        if (i >= slides.length - 1) return 0;
+        if (i >= activeSlides.length - 1) return 0;
         return i + 1;
       });
     }, 5000);
     return () => window.clearInterval(t);
-  }, [fullscreen, playing, slides.length]);
+  }, [fullscreen, playing, activeSlides.length]);
 
   const goTo = (next: number) => {
-    const clamped = Math.max(0, Math.min(slides.length - 1, next));
+    const clamped = Math.max(0, Math.min(activeSlides.length - 1, next));
     setDirection(clamped >= safeIdx ? 1 : -1);
     setActiveIdx(clamped);
     if (mode === 'carousel' && carouselRef.current) {
@@ -150,7 +262,7 @@ export const StoryCardsGallery: React.FC<{
 
   const handleSwipeEnd = (_: any, info: PanInfo) => {
     if (info.offset.x < -55 || info.velocity.x < -280) {
-      if (safeIdx < slides.length - 1) goTo(safeIdx + 1);
+      if (safeIdx < activeSlides.length - 1) goTo(safeIdx + 1);
       else goTo(0);
     } else if (info.offset.x > 55 || info.velocity.x > 280) {
       if (safeIdx > 0) goTo(safeIdx - 1);
@@ -432,8 +544,8 @@ export const StoryCardsGallery: React.FC<{
       {typeof document !== 'undefined' &&
         createPortal(
           <AnimatePresence>
-            {fullscreen && slides[safeIdx] && (() => {
-              const current = slides[safeIdx];
+            {fullscreen && activeSlides[safeIdx] && (() => {
+              const current = activeSlides[safeIdx];
               const accent = SLIDE_ACCENT[current.accent] || SLIDE_ACCENT.terra;
               return (
                 <motion.div
@@ -454,10 +566,10 @@ export const StoryCardsGallery: React.FC<{
                 style={{ background: current.accent === 'pattern' ? '#10B981' : current.accent === 'turn' ? '#3B82F6' : current.accent === 'blind' ? '#EF4444' : '#FFB020' }}
               />
 
-              {/* Top Instagram Progress Bars + Header */}
-              <div className="relative z-20 w-full max-w-xl mx-auto px-4 pt-[calc(0.9rem+env(safe-area-inset-top,0px))] pb-2 space-y-3 shrink-0">
+              {/* Top Instagram Progress Bars + Header + Date/Month Filter */}
+              <div className="relative z-20 w-full max-w-xl mx-auto px-4 pt-[calc(0.9rem+env(safe-area-inset-top,0px))] pb-2 space-y-2.5 shrink-0">
                 <div className="flex items-center gap-1.5">
-                  {slides.map((s, idx) => (
+                  {activeSlides.map((s, idx) => (
                     <button
                       key={s.id}
                       type="button"
@@ -469,7 +581,7 @@ export const StoryCardsGallery: React.FC<{
                         <div className="h-full w-full rounded-full bg-white" />
                       ) : idx === safeIdx ? (
                         <motion.div
-                          key={`${safeIdx}-${playing}`}
+                          key={`${safeIdx}-${playing}-${monthFilter}-${dateFilter}`}
                           initial={{ width: '0%' }}
                           animate={{ width: playing ? '100%' : '55%' }}
                           transition={{ duration: playing ? 5 : 0.2, ease: 'linear' }}
@@ -488,16 +600,27 @@ export const StoryCardsGallery: React.FC<{
                     <div className="min-w-0 leading-tight">
                       <div className="text-[12.5px] font-bold truncate">Tracy · Year in Review</div>
                       <div className="text-[10.5px] font-mono text-white/70">
-                        0{safeIdx + 1} / 0{slides.length} · {current.kicker}
+                        0{safeIdx + 1} / 0{activeSlides.length} · {current.kicker}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <input
+                      type="date"
+                      value={dateFilter}
+                      onChange={(e) => {
+                        setDateFilter(e.target.value);
+                        if (e.target.value) setMonthFilter('all');
+                      }}
+                      aria-label="Filter story by date"
+                      title="Filter story by exact date"
+                      className="h-9 rounded-full bg-white/15 border border-white/25 px-2.5 text-[11px] font-mono text-white [color-scheme:dark]"
+                    />
                     <button
                       type="button"
                       onClick={() => setPlaying((p) => !p)}
                       aria-label={playing ? 'Pause story' : 'Play story'}
-                      className="h-9 w-9 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center"
+                      className="h-9 w-9 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center shrink-0"
                     >
                       {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                     </button>
@@ -505,28 +628,60 @@ export const StoryCardsGallery: React.FC<{
                       type="button"
                       onClick={exitFullscreen}
                       aria-label="Close story"
-                      className="h-9 w-9 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center"
+                      className="h-9 w-9 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center shrink-0"
                     >
                       <X className="h-4.5 w-4.5" />
                     </button>
                   </div>
                 </div>
+
+                {/* Month filter pills inside Story Mode */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  {MONTHS.map((m) => {
+                    const active = !dateFilter && monthFilter === m.key;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        onClick={() => {
+                          setDateFilter('');
+                          setMonthFilter(m.key);
+                        }}
+                        className={`shrink-0 px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition-colors ${
+                          active
+                            ? 'bg-gold text-[#0B070D] border-gold'
+                            : 'bg-white/10 text-white/80 border-white/15 hover:bg-white/20'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                  {dateFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setDateFilter('')}
+                      className="shrink-0 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-rose/80 text-white border border-white/30"
+                    >
+                      Clear {dateFilter} ×
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Center Swipeable Story Stage */}
               <div className="relative z-10 flex-1 w-full max-w-xl mx-auto px-4 flex items-center justify-center overflow-hidden">
-                {/* Tap left / right invisible zones like Instagram */}
                 <button
                   type="button"
                   aria-label="Previous story"
                   onClick={() => goTo(safeIdx - 1)}
-                  className="absolute inset-y-0 left-0 w-[22%] z-20 cursor-pointer bg-transparent"
+                  className="absolute inset-y-0 left-0 w-[18%] z-20 cursor-pointer bg-transparent"
                 />
                 <button
                   type="button"
                   aria-label="Next story"
-                  onClick={() => goTo(safeIdx < slides.length - 1 ? safeIdx + 1 : 0)}
-                  className="absolute inset-y-0 right-0 w-[22%] z-20 cursor-pointer bg-transparent"
+                  onClick={() => goTo(safeIdx < activeSlides.length - 1 ? safeIdx + 1 : 0)}
+                  className="absolute inset-y-0 right-0 w-[18%] z-20 cursor-pointer bg-transparent"
                 />
 
                 <AnimatePresence mode="wait" custom={direction}>
@@ -604,7 +759,7 @@ export const StoryCardsGallery: React.FC<{
 
                   <button
                     type="button"
-                    onClick={() => goTo(safeIdx < slides.length - 1 ? safeIdx + 1 : 0)}
+                    onClick={() => goTo(safeIdx < activeSlides.length - 1 ? safeIdx + 1 : 0)}
                     className="h-11 px-3.5 rounded-full bg-gold hover:bg-gold-2 text-[#0B070D] text-[12.5px] font-extrabold inline-flex items-center gap-1"
                   >
                     Next <ChevronRight className="h-4 w-4" />
@@ -761,8 +916,13 @@ export const StoryView: React.FC<StoryViewProps> = ({
         </button>
       </div>
 
-      {/* Reusable 4-mode Story Gallery: Grid / List / Carousel / Story Swipe */}
-      <StoryCardsGallery slides={snapshot.slides} onCitationClick={onCitationClick} defaultMode="grid" />
+      {/* Default directly to Full-Screen Story Mode with inside date/month filter */}
+      <StoryCardsGallery
+        slides={snapshot.slides}
+        workspace={workspace}
+        onCitationClick={onCitationClick}
+        defaultMode="swipe"
+      />
     </div>
   );
 };
