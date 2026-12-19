@@ -211,12 +211,6 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
               </button>
             )}
             <button
-              onClick={onOpenDemo}
-              className="min-h-[46px] px-5 rounded-full bg-berry hover:bg-rose text-snow text-[13px] font-extrabold inline-flex items-center gap-2 shadow-sm"
-            >
-              <Play className="h-4 w-4" /> 2-Min Hinglish Demo
-            </button>
-            <button
               onClick={() => onOpenLogin('user')}
               className="min-h-[46px] px-5 rounded-full bg-panel-2 hover:bg-line border border-line-2 text-foreground text-[13px] font-bold inline-flex items-center gap-2"
             >
@@ -406,6 +400,24 @@ export const PublicHomeView: React.FC<PublicHomeViewProps> = ({
             )}
           </div>
         )}
+        {/* Subtle bottom 2-Min Hinglish Demo card — shown to NEW / logged-out visitors only */}
+        <section className="rounded-[24px] bg-panel border border-line p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-card">
+          <div>
+            <div className="label-caps text-gold">New to {appName}?</div>
+            <div className="font-display text-[17px] uppercase text-foreground mt-0.5">
+              Watch the 2-Min Hinglish Walkthrough
+            </div>
+            <p className="text-[12.5px] text-muted mt-0.5">
+              Animated tour with Indian voiceover &amp; synced beat explaining every feature.
+            </p>
+          </div>
+          <button
+            onClick={onOpenDemo}
+            className="min-h-[44px] px-5 rounded-full bg-berry hover:bg-rose text-snow text-[12.5px] font-extrabold inline-flex items-center justify-center gap-2 shrink-0"
+          >
+            <Play className="h-4 w-4" /> Watch Demo
+          </button>
+        </section>
       </main>
 
       {/* Inline Full-Screen Story Modal when playing a public announcement story */}

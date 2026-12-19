@@ -837,7 +837,6 @@ export default function App() {
             onOpenLanguage={() => setDrawer({ type: 'language' })}
             onToggleTheme={toggleTheme}
             onOpenAdmin={() => navigate('/admin')}
-            onOpenDemo={() => navigate('/demo')}
             onInstall={handleInstallClick}
             onLogout={handleLogout}
             onClose={() => setDrawer({ type: 'closed' })}

@@ -696,7 +696,6 @@ export const MoreDrawerBody: React.FC<{
   onOpenLanguage: () => void;
   onToggleTheme: () => void;
   onOpenAdmin: () => void;
-  onOpenDemo: () => void;
   onInstall: () => void;
   onLogout: () => void;
   onClose: () => void;
@@ -712,7 +711,6 @@ export const MoreDrawerBody: React.FC<{
   onOpenLanguage,
   onToggleTheme,
   onOpenAdmin,
-  onOpenDemo,
   onInstall,
   onLogout,
   onClose,
@@ -771,15 +769,6 @@ export const MoreDrawerBody: React.FC<{
         right={theme === 'night' ? 'Night' : 'Day'}
         onClick={() => {
           onToggleTheme();
-          onClose();
-        }}
-      />
-      <MoreRow
-        icon={Sparkles}
-        label="Watch 2-Min Hinglish Demo"
-        right="/demo"
-        onClick={() => {
-          onOpenDemo();
           onClose();
         }}
       />
