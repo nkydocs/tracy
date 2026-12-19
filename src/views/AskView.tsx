@@ -73,9 +73,20 @@ export const AskView: React.FC<AskViewProps> = ({
   const [translatingId, setTranslatingId] = useState<string | null>(null);
   const recRef = useRef<any>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLFormElement>(null);
+
+  // Auto-scroll right down to the Q&A input bar whenever opening the Ask tab
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 220);
+    return () => window.clearTimeout(t);
+  }, []);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (workspace.messages.length > 1 || sending) {
+      composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
   }, [workspace.messages.length, sending]);
 
   useEffect(() => {
@@ -314,7 +325,7 @@ export const AskView: React.FC<AskViewProps> = ({
       </div>
 
       {/* Q&A Input Bar with Animated Voice Mic Icon on the LEFT SIDE */}
-      <form onSubmit={submit} className="flex items-center gap-2">
+      <form ref={composerRef} onSubmit={submit} className="flex items-center gap-2 scroll-mb-28">
         <div
           className={`flex-1 flex items-center gap-2 rounded-2xl bg-panel border px-2 py-1 shadow-sm transition-all ${
             inlineListening ? 'border-gold ring-2 ring-gold/30' : 'border-line-2 focus-within:border-gold'
