@@ -15,19 +15,19 @@ interface VoiceDrawerBodyProps {
 
 const SAMPLE_BY_LANG: Record<LangCode, string[]> = {
   en: [
-    'What went on in this month?',
-    'Which months drained me most, and why?',
-    'Find my expense CSV notes',
+    'Open expenses CSV',
+    'Open journal notes',
+    'Which months drained me most?',
   ],
   hinglish: [
+    'Expenses file kholo',
+    'Journal kholo',
     'Is mahine kya hua?',
-    'Kaun se months sabse tiring the?',
-    'Kharch aur budget CSV me kya dikha?',
   ],
   hi: [
+    'खर्च फ़ाइल खोलो',
+    'जर्नल खोलो',
     'इस महीने क्या हुआ?',
-    'कौन से महीने सबसे ज़्यादा थकाने वाले थे?',
-    'मेरे खर्च और कैलेंडर में क्या दिखा?',
   ],
 };
 

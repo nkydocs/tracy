@@ -117,6 +117,7 @@ function default_app_settings(): array
         'showAdminButton' => true,
         'showQuickFab' => true,
         'showBottomBadges' => true,
+        'showInstallPrompt' => true,
         'speechLocale' => 'en-IN',
         'currency' => '₹',
     ];

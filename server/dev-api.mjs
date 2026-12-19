@@ -151,6 +151,7 @@ function defaultAppSettings() {
     showAdminButton: true,
     showQuickFab: true,
     showBottomBadges: true,
+    showInstallPrompt: true,
     speechLocale: 'en-IN',
     currency: '₹',
   };

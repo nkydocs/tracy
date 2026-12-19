@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Download,
   LogOut,
   Mic,
   Moon,
   Shield,
+  Smartphone,
   Sparkles,
   Sun,
 } from 'lucide-react';
@@ -26,7 +28,9 @@ import {
 } from './types';
 import { api, clearSession, getStoredUser, getToken, SessionUser } from './lib/api';
 import { applyTheme, getInitialTheme, ThemeMode } from './lib/theme';
-import { DEFAULT_APP_SETTINGS, LANG_META, UI_LABELS } from './lib/i18n';
+import { DEFAULT_APP_SETTINGS, LANG_META, speakText, UI_LABELS } from './lib/i18n';
+import { usePwaInstall } from './lib/usePwaInstall';
+import { parseVoiceCommand } from './lib/voiceCommands';
 import { createMayaPack, createTeamPack } from './data/demoPacks';
 import { BottomTabs } from './components/BottomTabs';
 import { SwingingDrawer } from './components/SwingingDrawer';
@@ -75,6 +79,7 @@ export default function App() {
   });
   const [lang, setLang] = useState<LangCode>('en');
   const appSettings: AppSettings = { ...DEFAULT_APP_SETTINGS, ...(meta.settings || {}) };
+  const pwa = usePwaInstall(Boolean(user) && route.page === 'app' && appSettings.showInstallPrompt);
   const revRef = useRef<number>(0);
 
   const [drawer, setDrawer] = useState<DrawerMode>({ type: 'closed' });
@@ -267,6 +272,32 @@ export default function App() {
   };
 
   const handleAsk = async (question: string, askLang: LangCode = lang, viaVoice = false) => {
+    // Check direct voice/chat "open file" or "open tab" commands first!
+    const cmd = parseVoiceCommand(question, workspace.sources);
+    if (cmd.kind === 'open_file') {
+      const replyText =
+        askLang === 'hi'
+          ? `**${cmd.source.name}** खोल दिया गया है (${cmd.source.lineCount} लाइनें)।`
+          : askLang === 'hinglish'
+          ? `**${cmd.source.name}** open kar diya hai (${cmd.source.lineCount} lines).`
+          : `Opened **${cmd.source.name}** (${cmd.source.lineCount} lines) right in the viewer drawer.`;
+      const nextMsgs = [
+        ...workspace.messages,
+        { id: `msg-u-${Date.now()}`, role: 'user' as const, text: viaVoice ? `🎙 ${question}` : question, createdAt: new Date().toISOString() },
+        { id: `msg-a-${Date.now() + 1}`, role: 'assistant' as const, text: replyText, engine: 'Voice Command', createdAt: new Date().toISOString() },
+      ];
+      persistWorkspace({ ...workspace, messages: nextMsgs });
+      setDrawer({ type: 'source', source: cmd.source });
+      showToast(`Opened ${cmd.source.name}`);
+      if (viaVoice && appSettings.enableTts) speakText(replyText, askLang);
+      return;
+    }
+    if (cmd.kind === 'open_tab') {
+      setTab(cmd.tab);
+      showToast(`Switched to ${UI_LABELS[askLang].tabs[cmd.tab]}`);
+      return;
+    }
+
     const userMsg = {
       id: `msg-u-${Date.now()}`,
       role: 'user' as const,
@@ -347,6 +378,17 @@ export default function App() {
     clearSession();
     setUser(null);
     navigate('/');
+  };
+
+  const handleInstallClick = async () => {
+    const outcome = await pwa.triggerInstall();
+    if (outcome === 'accepted') {
+      showToast(`${appSettings.appName} installed!`);
+    } else if (outcome === 'ios') {
+      showToast('iPhone/iPad: Tap Share → "Add to Home Screen"');
+    } else if (outcome === 'manual') {
+      showToast('Browser menu (⋮) → "Install app" or "Add to Home screen"');
+    }
   };
 
   // Public shared story — no login required!
@@ -480,6 +522,18 @@ export default function App() {
               >
                 <Sparkles className="h-3 w-3 shrink-0" />
                 <span>{meta.geminiConfigured ? UI_LABELS[lang].geminiLive : UI_LABELS[lang].citationEngine}</span>
+              </button>
+            )}
+
+            {appSettings.showInstallPrompt && !pwa.isInstalled && (
+              <button
+                onClick={handleInstallClick}
+                title={UI_LABELS[lang].downloadInstall}
+                aria-label={UI_LABELS[lang].downloadInstall}
+                className="min-h-[36px] px-2.5 sm:px-3 rounded-full text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 bg-leaf hover:bg-emerald-600 text-snow shadow-sm transition-colors shrink-0"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden lg:inline">{UI_LABELS[lang].installApp}</span>
               </button>
             )}
 
@@ -657,6 +711,46 @@ export default function App() {
             onClose={() => setDrawer({ type: 'closed' })}
           />
         )}
+      </SwingingDrawer>
+
+      {/* One-time "Download & Install" App Bottom Drawer (auto-hides once installed or dismissed) */}
+      <SwingingDrawer
+        open={pwa.showOnceBanner && drawer.type === 'closed'}
+        onClose={pwa.dismissPrompt}
+        kicker="Web App · PWA"
+        title={UI_LABELS[lang].downloadInstall}
+        subtitle="Install Tracy on your phone or desktop for instant fullscreen launch & voice access."
+        accent="pattern"
+      >
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-panel-2 border border-line p-4 flex items-center gap-3.5">
+            <div className="h-12 w-12 rounded-2xl bg-gold text-[#0B070D] flex items-center justify-center shrink-0">
+              <Smartphone className="h-6 w-6" />
+            </div>
+            <div className="text-[13px] text-muted leading-relaxed">
+              <strong className="text-foreground block">{appSettings.appName} App</strong>
+              {pwa.isIos
+                ? 'On iPhone/iPad: tap Share (↑) → Add to Home Screen.'
+                : 'One tap installs Tracy cleanly — this prompt won’t bother you again.'}
+            </div>
+          </div>
+          <div className="flex gap-2 justify-end">
+            <button
+              type="button"
+              onClick={pwa.dismissPrompt}
+              className="min-h-[46px] px-4 rounded-xl bg-panel-2 border border-line text-muted text-[13px] font-bold"
+            >
+              Later
+            </button>
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="min-h-[46px] px-5 rounded-xl bg-leaf hover:bg-emerald-600 text-snow text-[13px] font-extrabold inline-flex items-center gap-2"
+            >
+              <Download className="h-4 w-4" /> {UI_LABELS[lang].downloadInstall}
+            </button>
+          </div>
+        </div>
       </SwingingDrawer>
 
       <AnimatePresence>

@@ -187,6 +187,7 @@ export interface AppSettings {
   showAdminButton: boolean;
   showQuickFab: boolean;
   showBottomBadges: boolean;
+  showInstallPrompt: boolean;
   speechLocale: string; // 'en-IN' | 'hi-IN' | 'en-US'
   currency: string;
 }

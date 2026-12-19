@@ -15,6 +15,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   showAdminButton: true,
   showQuickFab: true,
   showBottomBadges: true,
+  showInstallPrompt: true,
   speechLocale: 'en-IN',
   currency: '₹',
 };
@@ -61,6 +62,8 @@ export const UI_LABELS: Record<
     translateLive: string;
     geminiLive: string;
     citationEngine: string;
+    installApp: string;
+    downloadInstall: string;
     tabs: Record<TabKey, string>;
     drawer: {
       voiceKicker: string;
@@ -81,6 +84,8 @@ export const UI_LABELS: Record<
     translateLive: 'Realtime Translation',
     geminiLive: 'Gemini Live',
     citationEngine: 'Citation Engine',
+    installApp: 'Install',
+    downloadInstall: 'Download & Install App',
     tabs: { vault: 'Vault', reflect: 'Reflect', ask: 'Ask', plan: 'Plan', story: 'Story' },
     drawer: {
       voiceKicker: 'Live Voice Studio',
@@ -100,6 +105,8 @@ export const UI_LABELS: Record<
     translateLive: 'Live Hinglish',
     geminiLive: 'Gemini Live',
     citationEngine: 'Citation Engine',
+    installApp: 'Install',
+    downloadInstall: 'App Download & Install Karein',
     tabs: { vault: 'Vault', reflect: 'Reflect', ask: 'Poochho', plan: 'Plan', story: 'Story' },
     drawer: {
       voiceKicker: 'Live Voice Studio',
@@ -119,6 +126,8 @@ export const UI_LABELS: Record<
     translateLive: 'लाइव हिन्दी',
     geminiLive: 'जेमिनी लाइव',
     citationEngine: 'प्रमाण इंजन',
+    installApp: 'इंस्टॉल',
+    downloadInstall: 'ऐप डाउनलोड और इंस्टॉल करें',
     tabs: { vault: 'फ़ाइलें', reflect: 'समीक्षा', ask: 'पूछें', plan: 'योजना', story: 'कहानी' },
     drawer: {
       voiceKicker: 'लाइव वॉइस स्टूडियो',

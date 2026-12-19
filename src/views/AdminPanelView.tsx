@@ -598,6 +598,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       { key: 'showAdminButton', label: 'Top /admin Shield Icon', desc: 'Show or hide admin shortcut icon in top navbar' },
                       { key: 'showQuickFab', label: 'Center + Quick Drawer Button', desc: 'Show or hide gold + button in bottom tabs dock' },
                       { key: 'showBottomBadges', label: 'Bottom Tab Count Badges', desc: 'Show or hide Vault & Thin-Evidence badges' },
+                      { key: 'showInstallPrompt', label: 'Download & Install App (PWA)', desc: 'Show 1-time mobile/web install prompt & top Download button (auto-hides once installed)' },
                     ].map((opt) => {
                       const on = Boolean(appSettings[opt.key as keyof AppSettings]);
                       return (
