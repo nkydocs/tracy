@@ -4,6 +4,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
+        editorial: ['"Playfair Display"', 'Georgia', '"Times New Roman"', 'serif'],
         display: ['"Unbounded"', '"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
         sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
