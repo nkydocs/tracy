@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, PanInfo } from 'framer-motion';
 import {
   ArrowLeft,
@@ -428,23 +429,25 @@ export const StoryCardsGallery: React.FC<{
         </div>
       )}
 
-      <AnimatePresence>
-        {fullscreen && slides[safeIdx] && (() => {
-          const current = slides[safeIdx];
-          const accent = SLIDE_ACCENT[current.accent] || SLIDE_ACCENT.terra;
-          return (
-            <motion.div
-              key="fullscreen-story"
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.97 }}
-              transition={{ duration: 0.22 }}
-              style={{ background: accent.fullBg }}
-              className="fixed inset-0 z-[100] flex flex-col text-white no-print overflow-hidden select-none"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Full-Screen Story Viewer"
-            >
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {fullscreen && slides[safeIdx] && (() => {
+              const current = slides[safeIdx];
+              const accent = SLIDE_ACCENT[current.accent] || SLIDE_ACCENT.terra;
+              return (
+                <motion.div
+                  key="fullscreen-story"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  style={{ background: accent.fullBg }}
+                  className="fixed inset-0 z-[9999] flex flex-col text-white no-print overflow-hidden select-none"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Full-Screen Story Viewer"
+                >
               {/* Soft ambient glow */}
               <div
                 className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-80 w-80 rounded-full opacity-30 blur-3xl"
@@ -611,10 +614,12 @@ export const StoryCardsGallery: React.FC<{
                   Swipe left/right or tap edges · Space to pause · Esc to exit
                 </p>
               </div>
-            </motion.div>
-          );
-        })()}
-      </AnimatePresence>
+                </motion.div>
+              );
+            })()}
+          </AnimatePresence>,
+          document.body
+        )}
     </div>
   );
 };
