@@ -17,6 +17,15 @@ RewriteRule \.(env|yml|yaml|md|log|sql|lock)$ - [F,L]
   Header set X-Content-Type-Options "nosniff"
   Header set X-Frame-Options "SAMEORIGIN"
   Header set Referrer-Policy "strict-origin-when-cross-origin"
+  <FilesMatch "\.(mp4|m4a|webm)$">
+    Header set Accept-Ranges "bytes"
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_mime.c>
+  AddType video/mp4 .mp4
+  AddType audio/mp4 .m4a
 </IfModule>
 
 # Allow /install/ PHP wizard directly

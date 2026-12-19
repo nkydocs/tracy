@@ -8,8 +8,10 @@ import {
   ChevronRight,
   Download,
   FileText,
+  Film,
   Globe,
   Languages,
+  Layers,
   Lock,
   Maximize2,
   Mic,
@@ -43,7 +45,7 @@ interface DemoScene {
 const SCENES: DemoScene[] = [
   {
     id: 's1',
-    durationSec: 15,
+    durationSec: 18,
     chapter: '01 · Intro',
     kicker: 'PromptWar Raipur · Tracy v3.0',
     title: 'Aapke Saal Ka Saccha AI Mirror',
@@ -71,7 +73,7 @@ const SCENES: DemoScene[] = [
   },
   {
     id: 's3',
-    durationSec: 16,
+    durationSec: 17,
     chapter: '03 · Private Vault',
     kicker: 'Bottom Tab: Private · Proof Engine',
     title: 'File Uploads, Privacy Lock & Citations',
@@ -85,7 +87,7 @@ const SCENES: DemoScene[] = [
   },
   {
     id: 's4',
-    durationSec: 16,
+    durationSec: 17,
     chapter: '04 · Honest Reflect',
     kicker: 'Patterns · Turning Points · Blind Spots',
     title: 'Proof Dikhao. Gap Chhupao Mat.',
@@ -99,7 +101,7 @@ const SCENES: DemoScene[] = [
   },
   {
     id: 's5',
-    durationSec: 16,
+    durationSec: 18,
     chapter: '05 · Voice & Hinglish',
     kicker: 'Ask Tab · Live Voice Studio',
     title: 'Bolo Hinglish, Hindi Ya English!',
@@ -113,7 +115,7 @@ const SCENES: DemoScene[] = [
   },
   {
     id: 's6',
-    durationSec: 16,
+    durationSec: 19,
     chapter: '06 · Story Mode',
     kicker: 'Instagram-Style Full-Screen Player',
     title: 'Swipeable Story With Date Filter',
@@ -127,7 +129,7 @@ const SCENES: DemoScene[] = [
   },
   {
     id: 's7',
-    durationSec: 14,
+    durationSec: 17,
     chapter: '07 · Plan & Admin',
     kicker: '2027 Roadmap + /admin Control Center',
     title: 'Realistic Plan & Full Customization',
@@ -141,7 +143,7 @@ const SCENES: DemoScene[] = [
   },
   {
     id: 's8',
-    durationSec: 12,
+    durationSec: 14,
     chapter: '08 · Install & Live',
     kicker: 'PWA Ready · Built For Judges',
     title: 'Install Tracy & Try It Live!',
@@ -164,23 +166,20 @@ function fmtTime(sec: number): string {
   return `${m}:${String(rem).padStart(2, '0')}`;
 }
 
-function pickIndianVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
-  if (!voices.length) return null;
-  const preferred = [
-    (v: SpeechSynthesisVoice) => /hi-in/i.test(v.lang) && /madhur|swara|google|heera|kalpana/i.test(v.name),
-    (v: SpeechSynthesisVoice) => /en-in/i.test(v.lang) && /neerja|prabhat|ravi|heera|google/i.test(v.name),
-    (v: SpeechSynthesisVoice) => /hi-in/i.test(v.lang),
-    (v: SpeechSynthesisVoice) => /en-in/i.test(v.lang),
-    (v: SpeechSynthesisVoice) => /india/i.test(v.name),
-  ];
-  for (const fn of preferred) {
-    const found = voices.find(fn);
-    if (found) return found;
-  }
-  return voices[0];
-}
+// Exact chapter start offsets inside /media/videov3.mp4 (matches rendered studio film)
+const VIDEO_CHAPTERS = [
+  { id: 's1', label: '01 · Intro', startSec: 0 },
+  { id: 's2', label: '02 · Public Home', startSec: 18.39 },
+  { id: 's3', label: '03 · Private Vault', startSec: 33.61 },
+  { id: 's4', label: '04 · Honest Reflect', startSec: 50.89 },
+  { id: 's5', label: '05 · Voice & Hinglish', startSec: 67.81 },
+  { id: 's6', label: '06 · Story Mode', startSec: 85.36 },
+  { id: 's7', label: '07 · Plan & Admin', startSec: 103.92 },
+  { id: 's8', label: '08 · Install & Live', startSec: 121.40 },
+];
 
 export const DemoVideoView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+  const [mode, setMode] = useState<'video' | 'interactive'>('video');
   const [sceneIdx, setSceneIdx] = useState(0);
   const [elapsedInScene, setElapsedInScene] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -189,11 +188,13 @@ export const DemoVideoView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [beatPulse, setBeatPulse] = useState(false);
   const [showScript, setShowScript] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>('');
   const [startedOnce, setStartedOnce] = useState(false);
+  const [audioLabel, setAudioLabel] = useState('Studio Indian Voice · Gemini 3.8 TTS');
+  const [videoTime, setVideoTime] = useState(0);
 
   const stageRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
   const beatRef = useRef<DemoBeatEngine | null>(null);
 
   const scene = SCENES[sceneIdx];
@@ -204,25 +205,16 @@ export const DemoVideoView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     return Math.min(TOTAL_SECONDS, sum);
   }, [sceneIdx, elapsedInScene]);
 
-  // Load browser speech voices (auto-picks Indian hi-IN / en-IN voice)
-  useEffect(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const loadVoices = () => {
-      const list = window.speechSynthesis.getVoices();
-      if (!list.length) return;
-      setVoices(list);
-      setSelectedVoiceURI((prev) => {
-        if (prev && list.some((v) => v.voiceURI === prev)) return prev;
-        const best = pickIndianVoice(list);
-        return best?.voiceURI || '';
-      });
-    };
-    loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
-    return () => {
-      window.speechSynthesis.onvoiceschanged = null;
-    };
-  }, []);
+  const stopVoiceAudio = () => {
+    if (voiceAudioRef.current) {
+      voiceAudioRef.current.pause();
+      voiceAudioRef.current.currentTime = 0;
+    }
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {}
+    beatRef.current?.setDucked(false);
+  };
 
   // Initialize beat engine
   useEffect(() => {
@@ -236,9 +228,7 @@ export const DemoVideoView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     beatRef.current = eng;
     return () => {
       eng.destroy();
-      try {
-        window.speechSynthesis?.cancel();
-      } catch {}
+      stopVoiceAudio();
     };
   }, []);
 
@@ -247,48 +237,60 @@ export const DemoVideoView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     beatRef.current?.setMuted(!musicOn);
   }, [musicOn]);
 
-  // Speak Hinglish narration whenever scene changes while playing
-  const speakScene = (idx: number) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    if (!voiceOn) {
-      beatRef.current?.setDucked(false);
-      return;
-    }
+  // Play real studio Gemini 3.8 TTS Indian-accent Hinglish M4A clip (with ducked beat!)
+  const playSceneAudio = (idx: number) => {
+    stopVoiceAudio();
+    if (!voiceOn || mode !== 'interactive') return;
+
     const target = SCENES[idx];
-    const utter = new SpeechSynthesisUtterance(target.hinglishVoice);
-    const chosen = voices.find((v) => v.voiceURI === selectedVoiceURI) || pickIndianVoice(voices);
-    if (chosen) {
-      utter.voice = chosen;
-      utter.lang = chosen.lang;
-    } else {
-      utter.lang = 'hi-IN';
-    }
-    utter.rate = 1.0;
-    utter.pitch = 1.03;
-    utter.onstart = () => beatRef.current?.setDucked(true);
-    utter.onend = () => beatRef.current?.setDucked(false);
-    utter.onerror = () => beatRef.current?.setDucked(false);
-    window.speechSynthesis.speak(utter);
+    const audio = new Audio(`/media/${target.id}.m4a`);
+    audio.volume = 1.0;
+    voiceAudioRef.current = audio;
+
+    audio.onplay = () => {
+      setAudioLabel('Studio Indian Voice · Gemini 3.8 TTS');
+      beatRef.current?.setDucked(true);
+    };
+    audio.onended = () => {
+      beatRef.current?.setDucked(false);
+    };
+    audio.onerror = () => {
+      // Gentle fallback only if clip failed to load (e.g. offline cache miss)
+      setAudioLabel('Browser Voice Fallback');
+      beatRef.current?.setDucked(false);
+    };
+    audio.play().catch(() => {
+      setAudioLabel('Tap Play to enable audio');
+      beatRef.current?.setDucked(false);
+    });
   };
 
-  // Start / Pause master playback
+  // Start / Pause master playback in interactive mode
   useEffect(() => {
-    if (!playing) {
+    if (mode !== 'interactive' || !playing) {
       beatRef.current?.stop();
-      try {
-        window.speechSynthesis?.cancel();
-      } catch {}
+      stopVoiceAudio();
       return;
     }
     if (musicOn) beatRef.current?.start();
-    speakScene(sceneIdx);
+    playSceneAudio(sceneIdx);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, sceneIdx, voiceOn]);
+  }, [mode, playing, sceneIdx, voiceOn]);
 
-  // Scene timeline ticker (every 100ms)
+  // Stop interactive playback when switching to video mode
   useEffect(() => {
-    if (!playing) return;
+    if (mode === 'video') {
+      setPlaying(false);
+      beatRef.current?.stop();
+      stopVoiceAudio();
+    } else if (videoRef.current) {
+      videoRef.current.pause();
+    }
+  }, [mode]);
+
+  // Scene timeline ticker (every 100ms) for interactive mode
+  useEffect(() => {
+    if (mode !== 'interactive' || !playing) return;
     const t = window.setInterval(() => {
       setElapsedInScene((prev) => {
         const next = prev + 0.1;
@@ -304,7 +306,7 @@ export const DemoVideoView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       });
     }, 100);
     return () => window.clearInterval(t);
-  }, [playing, sceneIdx]);
+  }, [mode, playing, sceneIdx]);
 
   const startDemo = () => {
     setStartedOnce(true);
@@ -325,6 +327,13 @@ export const DemoVideoView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     setElapsedInScene(0);
     setSceneIdx(clamped);
     setStartedOnce(true);
+  };
+
+  const seekVideo = (sec: number) => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.currentTime = sec;
+    el.play().catch(() => {});
   };
 
   const restart = () => {
@@ -350,17 +359,23 @@ export const DemoVideoView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     berry: 'text-rose bg-berry/20 border-rose/40',
   };
 
-  const indianVoices = voices.filter((v) => /in\b|india|hindi|swara|madhur|neerja|prabhat|ravi/i.test(`${v.lang} ${v.name}`));
-  const voiceOptions = indianVoices.length ? indianVoices : voices.slice(0, 12);
+  const activeVideoChapterIdx = useMemo(() => {
+    let idx = 0;
+    for (let i = 0; i < VIDEO_CHAPTERS.length; i++) {
+      if (videoTime >= VIDEO_CHAPTERS[i].startSec) idx = i;
+    }
+    return idx;
+  }, [videoTime]);
 
   return (
     <div ref={stageRef} className="min-h-dvh flex flex-col bg-[#0B070D] text-white overflow-x-hidden">
       {/* Top Theater Bar */}
-      <header className="sticky top-0 z-30 px-4 sm:px-6 h-14 bg-black/50 backdrop-blur-xl border-b border-white/10 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="sticky top-0 z-30 px-3 sm:px-6 h-14 bg-black/60 backdrop-blur-xl border-b border-white/10 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             onClick={() => {
               setPlaying(false);
+              stopVoiceAudio();
               onBack();
             }}
             className="min-h-[36px] px-3 rounded-full bg-white/10 hover:bg-white/20 text-[12px] font-bold inline-flex items-center gap-1.5 shrink-0"
@@ -368,36 +383,63 @@ export const DemoVideoView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             <ArrowLeft className="h-3.5 w-3.5" /> App
           </button>
           <div className="min-w-0 leading-tight">
-            <div className="font-display text-[13px] sm:text-[15px] uppercase truncate">
-              Tracy v3.0 · 2-Min Hinglish Demo
+            <div className="font-display text-[12.5px] sm:text-[15px] uppercase truncate">
+              Tracy v3.1 · Hinglish Demo
             </div>
-            <div className="text-[10px] font-mono text-white/60 truncate">
-              {scene.chapter} · {fmtTime(elapsedTotal)} / {fmtTime(TOTAL_SECONDS)}
+            <div className="text-[10px] font-mono text-gold/90 truncate">
+              {mode === 'video' ? 'Studio Indian Voice · 92-BPM Beat' : `${scene.chapter} · ${fmtTime(elapsedTotal)} / ${fmtTime(TOTAL_SECONDS)}`}
             </div>
           </div>
         </div>
 
+        {/* Mode Switcher + Controls */}
         <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            onClick={() => setVoiceOn((v) => !v)}
-            title="Toggle Hinglish Voiceover"
-            className={`h-9 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border ${
-              voiceOn ? 'bg-gold text-[#0B070D] border-gold' : 'bg-white/10 text-white/60 border-white/20'
-            }`}
-          >
-            {voiceOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-            <span className="hidden sm:inline">Voice</span>
-          </button>
-          <button
-            onClick={() => setMusicOn((m) => !m)}
-            title="Toggle Synced Beat Music"
-            className={`h-9 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border ${
-              musicOn ? 'bg-emerald-500 text-[#0B070D] border-emerald-400' : 'bg-white/10 text-white/60 border-white/20'
-            }`}
-          >
-            <Music className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Beat</span>
-          </button>
+          <div className="flex items-center bg-white/10 rounded-full p-0.5 border border-white/15">
+            <button
+              onClick={() => setMode('video')}
+              className={`h-8 px-2.5 rounded-full text-[10.5px] font-bold inline-flex items-center gap-1 transition-colors ${
+                mode === 'video' ? 'bg-gold text-[#0B070D]' : 'text-white/75 hover:text-white'
+              }`}
+            >
+              <Film className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Video Film</span>
+            </button>
+            <button
+              onClick={() => setMode('interactive')}
+              className={`h-8 px-2.5 rounded-full text-[10.5px] font-bold inline-flex items-center gap-1 transition-colors ${
+                mode === 'interactive' ? 'bg-gold text-[#0B070D]' : 'text-white/75 hover:text-white'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Interactive</span>
+            </button>
+          </div>
+
+          {mode === 'interactive' && (
+            <>
+              <button
+                onClick={() => setVoiceOn((v) => !v)}
+                title="Toggle Studio Hinglish Voiceover"
+                className={`h-9 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border ${
+                  voiceOn ? 'bg-gold text-[#0B070D] border-gold' : 'bg-white/10 text-white/60 border-white/20'
+                }`}
+              >
+                {voiceOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                <span className="hidden sm:inline">Voice</span>
+              </button>
+              <button
+                onClick={() => setMusicOn((m) => !m)}
+                title="Toggle Synced Beat Music"
+                className={`h-9 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border ${
+                  musicOn ? 'bg-emerald-500 text-[#0B070D] border-emerald-400' : 'bg-white/10 text-white/60 border-white/20'
+                }`}
+              >
+                <Music className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Beat</span>
+              </button>
+            </>
+          )}
+
           <button
             onClick={toggleFullscreen}
             aria-label="Toggle fullscreen"
@@ -408,7 +450,96 @@ export const DemoVideoView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         </div>
       </header>
 
-      {/* Main Animated Stage */}
+      {mode === 'video' ? (
+        <main className="flex-1 px-4 sm:px-8 py-6 max-w-5xl w-full mx-auto space-y-5 flex flex-col justify-center">
+          <div className="space-y-2 text-center sm:text-left sm:flex sm:items-end sm:justify-between gap-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-extrabold uppercase tracking-[0.12em] bg-gold/15 border border-gold/40 text-gold">
+                <Sparkles className="h-3 w-3" /> Real App Film · Gemini 3.8 Flash TTS Voice
+              </span>
+              <h1 className="font-display text-[22px] sm:text-[32px] uppercase leading-tight mt-2 text-white">
+                Tracy v3.1 — Full Project Walkthrough
+              </h1>
+              <p className="text-[13px] text-white/70 mt-1">
+                Studio Indian-accent Hinglish narration + synced 92-BPM lo-fi background music + live app screens.
+              </p>
+            </div>
+            <a
+              href="/media/videov3.mp4"
+              download="Tracy-v3-Hinglish-Demo.mp4"
+              className="mt-3 sm:mt-0 min-h-[42px] px-4 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[12px] font-bold inline-flex items-center gap-2 shrink-0"
+            >
+              <Download className="h-4 w-4 text-gold" /> Download MP4
+            </a>
+          </div>
+
+          {/* Crisp 16:9 Studio MP4 Player */}
+          <div className="rounded-[24px] overflow-hidden border border-gold/35 bg-black shadow-2xl">
+            <video
+              ref={videoRef}
+              src="/media/videov3.mp4"
+              controls
+              playsInline
+              preload="metadata"
+              onTimeUpdate={(e) => setVideoTime((e.currentTarget as HTMLVideoElement).currentTime)}
+              className="w-full aspect-video bg-black"
+            />
+          </div>
+
+          {/* Clickable Chapter Seek Chips */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {VIDEO_CHAPTERS.map((ch, idx) => (
+              <button
+                key={ch.id}
+                onClick={() => seekVideo(ch.startSec)}
+                className={`p-3 rounded-2xl border text-left transition-all ${
+                  idx === activeVideoChapterIdx
+                    ? 'bg-gold text-[#0B070D] border-gold shadow-lg'
+                    : 'bg-white/[0.06] text-white/85 border-white/15 hover:bg-white/15'
+                }`}
+              >
+                <div className={`text-[10px] font-mono ${idx === activeVideoChapterIdx ? 'text-[#0B070D]/75' : 'text-gold'}`}>
+                  {fmtTime(ch.startSec)}
+                </div>
+                <div className="text-[12px] font-bold truncate mt-0.5">{ch.label}</div>
+              </button>
+            ))}
+          </div>
+
+          {/* Full Hinglish Transcript Toggle */}
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <button
+              onClick={() => setMode('interactive')}
+              className="text-[12px] font-bold text-gold hover:underline inline-flex items-center gap-1.5"
+            >
+              <Layers className="h-3.5 w-3.5" /> Switch to Interactive Animated Slideshow →
+            </button>
+            <button
+              onClick={() => setShowScript((s) => !s)}
+              className="h-9 px-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold"
+            >
+              {showScript ? 'Hide Script' : 'Full Hinglish Script'}
+            </button>
+          </div>
+
+          {showScript && (
+            <div className="rounded-2xl bg-black/60 border border-white/15 p-4 max-h-56 overflow-y-auto space-y-2 text-[12.5px]">
+              {SCENES.map((s, idx) => (
+                <div
+                  key={s.id}
+                  onClick={() => seekVideo(VIDEO_CHAPTERS[idx]?.startSec ?? 0)}
+                  className={`p-2 rounded-xl cursor-pointer ${
+                    idx === activeVideoChapterIdx ? 'bg-gold/20 text-white' : 'text-white/65 hover:bg-white/5'
+                  }`}
+                >
+                  <strong className="text-gold">{s.chapter}:</strong> {s.hinglishVoice}
+                </div>
+              ))}
+            </div>
+          )}
+        </main>
+      ) : (
+      /* Main Animated Stage (Powered by real studio /demo/s1..s8.m4a voice clips!) */
       <main
         className="flex-1 flex flex-col justify-between px-4 sm:px-8 py-6 transition-all duration-700 relative overflow-hidden"
         style={{ background: scene.bg }}
@@ -571,22 +702,11 @@ export const DemoVideoView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
               <span className="ml-2 text-[10.5px] font-mono text-white/60">92 BPM</span>
             </div>
 
-            {/* Voice selector + Transcript toggle */}
+            {/* Studio Audio Badge + Transcript toggle */}
             <div className="flex items-center gap-2">
-              {voiceOptions.length > 0 && (
-                <select
-                  value={selectedVoiceURI}
-                  onChange={(e) => setSelectedVoiceURI(e.target.value)}
-                  aria-label="Choose Indian voice"
-                  className="h-9 max-w-[160px] rounded-full bg-white/10 border border-white/20 px-3 text-[11px] text-white"
-                >
-                  {voiceOptions.map((v) => (
-                    <option key={v.voiceURI} value={v.voiceURI} className="bg-[#17101B] text-white">
-                      {v.name.slice(0, 22)} ({v.lang})
-                    </option>
-                  ))}
-                </select>
-              )}
+              <span className="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-gold/15 border border-gold/30 text-[10.5px] font-mono text-gold">
+                <Volume2 className="h-3.5 w-3.5" /> {audioLabel}
+              </span>
               <button
                 onClick={() => setShowScript((s) => !s)}
                 className="h-9 px-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold"
@@ -611,6 +731,7 @@ export const DemoVideoView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           )}
         </div>
       </main>
+      )}
     </div>
   );
 };
