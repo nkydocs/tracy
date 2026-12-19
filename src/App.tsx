@@ -36,6 +36,7 @@ import { createMayaPack, createTeamPack } from './data/demoPacks';
 import { BottomTabs } from './components/BottomTabs';
 import { SwingingDrawer } from './components/SwingingDrawer';
 import { VoiceDrawerBody } from './components/VoiceDrawer';
+import { PermissionsDrawer } from './components/PermissionsDrawer';
 import {
   CitationDrawerBody,
   LanguageDrawerBody,
@@ -96,6 +97,28 @@ export default function App() {
   const [asking, setAsking] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone?: 'ok' | 'err' } | null>(null);
+  const [showPermDrawer, setShowPermDrawer] = useState(false);
+
+  // One-time initial Voice / Notifications / PWA permission prompt on first load
+  useEffect(() => {
+    if (!authReady) return;
+    if (route.page === 'admin' || route.page === 'share' || route.page === 'file') return;
+    try {
+      const asked = localStorage.getItem('tracy_perm_setup_seen') === '1';
+      if (!asked) {
+        const t = window.setTimeout(() => setShowPermDrawer(true), 900);
+        return () => window.clearTimeout(t);
+      }
+    } catch {}
+  }, [authReady, route.page]);
+
+  const dismissPermDrawer = () => {
+    setShowPermDrawer(false);
+    pwa.dismissPrompt();
+    try {
+      localStorage.setItem('tracy_perm_setup_seen', '1');
+    } catch {}
+  };
 
   useEffect(() => {
     applyTheme(theme);
@@ -501,15 +524,27 @@ export default function App() {
   // Public Homepage at `/` when logged OUT — shows ONLY public Announcements, Files & Events!
   if (!user) {
     return (
-      <PublicHomeView
-        theme={theme}
-        appName={appSettings.appName}
-        tagline={appSettings.tagline}
-        showInstall={appSettings.showInstallPrompt && !pwa.isInstalled}
-        onToggleTheme={toggleTheme}
-        onInstall={handleInstallClick}
-        onOpenLogin={(mode) => navigate(mode === 'admin' ? '/admin' : '/login')}
-      />
+      <>
+        <PublicHomeView
+          theme={theme}
+          appName={appSettings.appName}
+          tagline={appSettings.tagline}
+          showInstall={appSettings.showInstallPrompt && !pwa.isInstalled}
+          onToggleTheme={toggleTheme}
+          onInstall={handleInstallClick}
+          onOpenLogin={(mode) => navigate(mode === 'admin' ? '/admin' : '/login')}
+        />
+        <PermissionsDrawer
+          open={showPermDrawer}
+          appName={appSettings.appName}
+          enableVoice={appSettings.enableVoice}
+          canInstall={appSettings.showInstallPrompt && !pwa.isInstalled}
+          isIos={pwa.isIos}
+          onClose={dismissPermDrawer}
+          onInstall={handleInstallClick}
+          onToast={showToast}
+        />
+      </>
     );
   }
 
@@ -811,45 +846,17 @@ export default function App() {
         )}
       </SwingingDrawer>
 
-      {/* One-time "Download & Install" App Bottom Drawer (auto-hides once installed or dismissed) */}
-      <SwingingDrawer
-        open={pwa.showOnceBanner && drawer.type === 'closed'}
-        onClose={pwa.dismissPrompt}
-        kicker="Web App · PWA"
-        title={UI_LABELS[lang].downloadInstall}
-        subtitle="Install Tracy on your phone or desktop for instant fullscreen launch & voice access."
-        accent="pattern"
-      >
-        <div className="space-y-4">
-          <div className="rounded-2xl bg-panel-2 border border-line p-4 flex items-center gap-3.5">
-            <div className="h-12 w-12 rounded-2xl bg-gold text-[#0B070D] flex items-center justify-center shrink-0">
-              <Smartphone className="h-6 w-6" />
-            </div>
-            <div className="text-[13px] text-muted leading-relaxed">
-              <strong className="text-foreground block">{appSettings.appName} App</strong>
-              {pwa.isIos
-                ? 'On iPhone/iPad: tap Share (↑) → Add to Home Screen.'
-                : 'One tap installs Tracy cleanly — this prompt won’t bother you again.'}
-            </div>
-          </div>
-          <div className="flex gap-2 justify-end">
-            <button
-              type="button"
-              onClick={pwa.dismissPrompt}
-              className="min-h-[46px] px-4 rounded-xl bg-panel-2 border border-line text-muted text-[13px] font-bold"
-            >
-              Later
-            </button>
-            <button
-              type="button"
-              onClick={handleInstallClick}
-              className="min-h-[46px] px-5 rounded-xl bg-leaf hover:bg-emerald-600 text-snow text-[13px] font-extrabold inline-flex items-center gap-2"
-            >
-              <Download className="h-4 w-4" /> {UI_LABELS[lang].downloadInstall}
-            </button>
-          </div>
-        </div>
-      </SwingingDrawer>
+      {/* Unified one-time Voice, Alerts & PWA Install Setup Drawer (mobile + desktop) */}
+      <PermissionsDrawer
+        open={showPermDrawer && drawer.type === 'closed'}
+        appName={appSettings.appName}
+        enableVoice={appSettings.enableVoice}
+        canInstall={appSettings.showInstallPrompt && !pwa.isInstalled}
+        isIos={pwa.isIos}
+        onClose={dismissPermDrawer}
+        onInstall={handleInstallClick}
+        onToast={showToast}
+      />
 
       <AnimatePresence>
         {toast && (
