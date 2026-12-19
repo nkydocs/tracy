@@ -6,115 +6,79 @@ import {
   WorkspaceState,
 } from '../types';
 
-const API_BASE = '/api';
+/**
+ * Collecto Blueprint API Client:
+ * Single JSON endpoint `POST /api/` with `{"action": "...", ...params}`
+ * Authenticated via HS256 JWT stored in localStorage.
+ */
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
-    ...options,
-  });
-  const text = await res.text();
-  let data: any = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    throw new Error(`Invalid JSON from ${path}: ${text.slice(0, 120)}`);
-  }
-  if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status})`);
-  }
-  return data as T;
+const TOKEN_KEY = 'tracy_jwt';
+const USER_KEY = 'tracy_user';
+
+export interface SessionUser {
+  id: string;
+  username: string;
+  name: string;
+  role: 'user' | 'admin';
+  perms: string[];
 }
 
-export const api = {
-  health: () => request<{ ok: boolean; meta: AnalysisMeta }>('/health'),
+export function getToken(): string {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
 
-  getWorkspace: () => request<{ workspace: WorkspaceState; meta: AnalysisMeta }>('/workspace'),
+export function setSession(token: string, user: SessionUser) {
+  try {
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+  } catch {}
+}
 
-  saveWorkspace: (workspace: WorkspaceState) =>
-    request<{ ok: boolean; workspace: WorkspaceState }>('/workspace', {
-      method: 'PUT',
-      body: JSON.stringify({ workspace }),
-    }),
+export function clearSession() {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  } catch {}
+}
 
-  loadPack: (packId: 'solo_maya' | 'team_raipur') =>
-    request<{ workspace: WorkspaceState; meta: AnalysisMeta }>('/workspace/pack', {
-      method: 'POST',
-      body: JSON.stringify({ packId }),
-    }),
+export function getStoredUser(): SessionUser | null {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? (JSON.parse(raw) as SessionUser) : null;
+  } catch {
+    return null;
+  }
+}
 
-  analyze: (workspace: WorkspaceState) =>
-    request<{ workspace: WorkspaceState; meta: AnalysisMeta; note?: string }>('/analyze', {
-      method: 'POST',
-      body: JSON.stringify({ workspace }),
-    }),
+export async function call<T = any>(action: string, params: Record<string, any> = {}): Promise<T> {
+  const token = getToken();
+  const res = await fetch('/api/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ action, ...params }),
+  });
 
-  ask: (question: string, workspace: WorkspaceState) =>
-    request<{ message: ChatMessage; meta: AnalysisMeta }>('/ask', {
-      method: 'POST',
-      body: JSON.stringify({ question, workspace }),
-    }),
+  const text = await res.text();
+  let json: any = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    throw new Error(`Invalid server response (${res.status}): ${text.slice(0, 120)}`);
+  }
 
-  publishShare: (snapshot: RedactedStorySnapshot) =>
-    request<{ slug: string; url: string; publishedAt: string; strippedCount: number }>('/share', {
-      method: 'POST',
-      body: JSON.stringify({ snapshot }),
-    }),
+  if (!res.ok || json?.ok === false) {
+    throw new Error(json?.error || `Action "${action}" failed (${res.status})`);
+  }
 
-  getShare: (slug: string) =>
-    request<{ snapshot: RedactedStorySnapshot; publishedAt: string }>(`/share/${encodeURIComponent(slug)}`),
-
-  // Admin panel API
-  adminStatus: () =>
-    request<{
-      authenticated: boolean;
-      needsSetup: boolean;
-      config?: AdminConfigView;
-      db?: DbStatus;
-      logs?: ApiLogEntry[];
-    }>('/admin/status'),
-
-  adminLogin: (password: string, isSetup = false) =>
-    request<{ ok: boolean; authenticated: boolean; config: AdminConfigView; db: DbStatus }>('/admin/login', {
-      method: 'POST',
-      body: JSON.stringify({ password, isSetup }),
-    }),
-
-  adminLogout: () => request<{ ok: boolean }>('/admin/logout', { method: 'POST' }),
-
-  adminSaveConfig: (payload: Partial<AdminConfigSave>) =>
-    request<{ ok: boolean; config: AdminConfigView; db: DbStatus }>('/admin/config', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  adminTestGemini: (apiKey?: string, model?: string) =>
-    request<{ ok: boolean; latencyMs: number; status: number; model: string; reply?: string; error?: string }>(
-      '/admin/test-gemini',
-      {
-        method: 'POST',
-        body: JSON.stringify({ apiKey: apiKey || '', model: model || '' }),
-      }
-    ),
-
-  adminInitDb: () => request<{ ok: boolean; message: string; db: DbStatus }>('/admin/init-db', { method: 'POST' }),
-
-  adminResetDemo: (packId: 'solo_maya' | 'team_raipur' = 'solo_maya') =>
-    request<{ ok: boolean; message: string }>('/admin/reset-demo', {
-      method: 'POST',
-      body: JSON.stringify({ packId }),
-    }),
-
-  adminChangePassword: (currentPassword: string, newPassword: string) =>
-    request<{ ok: boolean; message: string }>('/admin/password', {
-      method: 'POST',
-      body: JSON.stringify({ currentPassword, newPassword }),
-    }),
-};
+  return (json?.data ?? json) as T;
+}
 
 export interface AdminConfigView {
   hasApiKey: boolean;
@@ -128,23 +92,13 @@ export interface AdminConfigView {
   availableModels: Array<{ id: string; label: string; note: string }>;
 }
 
-export interface AdminConfigSave {
-  apiKey: string;
-  clearApiKey: boolean;
-  model: string;
-  apiRevision: string;
-  systemPrompt: string;
-  allowPublicDemo: boolean;
-  defaultCurrency: string;
-  customBlockedTerms: string[];
-}
-
 export interface DbStatus {
   connected: boolean;
   storageMode: 'mysql' | 'json';
   database: string;
   host: string;
-  error?: string;
+  error?: string | null;
+  rev: number;
   tables: Array<{ name: string; rows: number }>;
 }
 
@@ -157,6 +111,79 @@ export interface ApiLogEntry {
   latencyMs: number;
   note: string;
 }
+
+export interface AdminUserItem {
+  id: string;
+  username: string;
+  name: string;
+  role: 'user' | 'admin';
+  active: boolean;
+  lastLoginAt?: string;
+}
+
+export const api = {
+  // Public
+  health: () => call<{ ok: boolean; meta: AnalysisMeta; rev: number }>('public.health'),
+  getShare: (slug: string) =>
+    call<{ snapshot: RedactedStorySnapshot; publishedAt: string }>('public.shareGet', { slug }),
+
+  // Auth (Collecto JWT)
+  login: (username: string, password: string) =>
+    call<{ token: string; user: SessionUser }>('auth.login', { username, password }),
+  session: () => call<{ user: SessionUser; meta: AnalysisMeta; rev: number }>('auth.session'),
+
+  // Realtime sync (Collecto polling pattern)
+  syncChanges: (sinceRev: number) =>
+    call<{ rev: number; changedCols: string[]; meta: AnalysisMeta }>('sync.changes', { sinceRev }),
+
+  // Workspace / Reflection (user + admin)
+  getWorkspace: () =>
+    call<{ workspace: WorkspaceState | null; meta: AnalysisMeta; rev: number }>('workspace.get'),
+  saveWorkspace: (workspace: WorkspaceState) =>
+    call<{ ok: boolean; rev: number }>('workspace.save', { workspace }),
+  resetPack: (packId: 'solo_maya' | 'team_raipur') =>
+    call<{ ok: boolean; rev: number; meta: AnalysisMeta }>('workspace.reset', { packId }),
+  analyze: (workspace: WorkspaceState) =>
+    call<{ workspace: WorkspaceState; meta: AnalysisMeta; note: string; rev: number }>('ai.analyze', {
+      workspace,
+    }),
+  ask: (question: string, workspace: WorkspaceState) =>
+    call<{ message: ChatMessage; meta: AnalysisMeta }>('ai.ask', { question, workspace }),
+  publishShare: (snapshot: RedactedStorySnapshot) =>
+    call<{ slug: string; url: string; publishedAt: string; strippedCount: number }>(
+      'story.publish',
+      { snapshot }
+    ),
+
+  // Admin Portal (admin role required via RBAC)
+  adminOverview: () =>
+    call<{
+      config: AdminConfigView;
+      db: DbStatus;
+      logs: ApiLogEntry[];
+      users: AdminUserItem[];
+      stats: { shares: number; docs: number; changes: number; apiCalls: number };
+    }>('admin.overview'),
+  adminSaveConfig: (payload: {
+    apiKey?: string;
+    clearApiKey?: boolean;
+    model?: string;
+    apiRevision?: string;
+    systemPrompt?: string;
+    defaultCurrency?: string;
+    customBlockedTerms?: string[];
+  }) => call<{ config: AdminConfigView; db: DbStatus }>('admin.configSave', payload),
+  adminTestGemini: (apiKey?: string, model?: string) =>
+    call<{ ok: boolean; latencyMs?: number; status?: number; model: string; reply?: string; error?: string }>(
+      'admin.testGemini',
+      { apiKey: apiKey || '', model: model || '' }
+    ),
+  adminInitDb: () => call<{ ok: boolean; message: string; db: DbStatus }>('admin.initDb'),
+  adminResetDemo: (packId: 'solo_maya' | 'team_raipur') =>
+    call<{ ok: boolean; message: string }>('admin.resetDemo', { packId }),
+  adminSaveUser: (payload: { id?: string; username: string; name: string; role: 'user' | 'admin'; password?: string; active: boolean }) =>
+    call<{ ok: boolean; users: AdminUserItem[] }>('admin.userSave', payload),
+};
 
 export function detectSourceKind(filename: string, content: string): SourceDocument['kind'] {
   const lower = filename.toLowerCase();

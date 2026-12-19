@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import { AnimatePresence, motion, PanInfo } from 'framer-motion';
 import { X } from 'lucide-react';
 
@@ -15,19 +15,19 @@ interface SwingingDrawerProps {
 }
 
 const accentClass: Record<string, string> = {
-  terra: 'text-terra bg-terra-soft',
-  pattern: 'text-pattern bg-pattern-soft',
-  turn: 'text-turn bg-turn-soft',
-  blind: 'text-blind bg-blind-soft',
-  ink: 'text-ink bg-stone-100',
-  slate: 'text-slate-600 bg-slate-100',
+  terra: 'text-gold bg-gold/15 border border-gold/30',
+  pattern: 'text-good bg-good/15 border border-good/30',
+  turn: 'text-info bg-info/15 border border-info/30',
+  blind: 'text-bad bg-bad/15 border border-bad/30',
+  ink: 'text-foreground bg-panel-2 border border-line-2',
+  slate: 'text-muted bg-panel-2 border border-line',
 };
 
 /**
- * Signature Swinging Bottom Drawer:
- * Enters from the bottom dock with a spring-damped pendulum tilt
- * (subtle rotational swing settling cleanly to 0°) and supports
- * vertical drag-to-dismiss, backdrop tap, and ESC key.
+ * Collecto-styled Signature Swinging Bottom Drawer:
+ * - Swings in with pendulum spring physics (slight tilt settling to 0°)
+ * - True touch/pointer swipe-down to dismiss on mobile AND desktop
+ * - Bottom sheet on phones, centered wide floating drawer on desktop
  */
 export const SwingingDrawer: React.FC<SwingingDrawerProps> = ({
   open,
@@ -40,8 +40,6 @@ export const SwingingDrawer: React.FC<SwingingDrawerProps> = ({
   headerRight,
   children,
 }) => {
-  const scrollRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
@@ -57,7 +55,7 @@ export const SwingingDrawer: React.FC<SwingingDrawerProps> = ({
   }, [open, onClose]);
 
   const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (info.offset.y > 95 || info.velocity.y > 460) {
+    if (info.offset.y > 85 || info.velocity.y > 420) {
       onClose();
     }
   };
@@ -71,59 +69,62 @@ export const SwingingDrawer: React.FC<SwingingDrawerProps> = ({
           aria-modal="true"
           aria-label={title || 'Drawer'}
         >
-          {/* Dimmed backdrop */}
+          {/* Dimmed blur backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.22 }}
+            transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="absolute inset-0 bg-ink/45 backdrop-blur-[3px]"
+            className="absolute inset-0 bg-black/65 backdrop-blur-[4px]"
           />
 
-          {/* Swinging bottom sheet */}
+          {/* Swinging swipeable bottom sheet */}
           <motion.div
-            initial={{ y: '108%', rotate: -2.4, scale: 0.96, opacity: 0.7 }}
+            initial={{ y: '108%', rotate: -2.6, scale: 0.96, opacity: 0.75 }}
             animate={{
               y: 0,
               rotate: 0,
               scale: 1,
               opacity: 1,
               transition: {
-                y: { type: 'spring', stiffness: 310, damping: 24, mass: 0.9 },
-                rotate: { type: 'spring', stiffness: 220, damping: 14, mass: 0.85 },
+                y: { type: 'spring', stiffness: 320, damping: 24, mass: 0.85 },
+                rotate: { type: 'spring', stiffness: 215, damping: 14, mass: 0.85 },
                 scale: { type: 'spring', stiffness: 280, damping: 22 },
-                opacity: { duration: 0.18 },
+                opacity: { duration: 0.16 },
               },
             }}
             exit={{
               y: '108%',
-              rotate: 1.8,
+              rotate: 2,
               scale: 0.97,
               opacity: 0.5,
-              transition: { duration: 0.24, ease: [0.32, 0.72, 0, 1] },
+              transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] },
             }}
-            style={{ transformOrigin: '50% 100%' }}
+            style={{ transformOrigin: '50% 100%', touchAction: 'none' }}
             drag="y"
             dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0.06, bottom: 0.55 }}
+            dragElastic={{ top: 0.05, bottom: 0.6 }}
             onDragEnd={handleDragEnd}
-            className={`relative z-10 w-full max-w-2xl rounded-t-[28px] bg-[#FFFDF9] border border-b-0 border-stone-200/90 shadow-drawer flex flex-col overflow-hidden ${
-              size === 'tall' ? 'max-h-[90dvh]' : 'max-h-[84dvh]'
+            className={`relative z-10 w-full max-w-2xl rounded-t-[28px] bg-panel border border-b-0 border-line-2 shadow-drawer flex flex-col overflow-hidden ${
+              size === 'tall' ? 'max-h-[92dvh]' : 'max-h-[85dvh]'
             }`}
           >
-            {/* Drag handle bar */}
-            <div className="flex flex-col items-center pt-2.5 pb-1.5 cursor-grab active:cursor-grabbing select-none shrink-0">
-              <div className="h-1.5 w-12 rounded-full bg-stone-300/90" />
+            {/* Swipe Handle Bar */}
+            <div className="flex flex-col items-center pt-3 pb-2 cursor-grab active:cursor-grabbing select-none shrink-0">
+              <div className="h-1.5 w-14 rounded-full bg-line-2" />
+              <span className="mt-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-dim sm:hidden">
+                Swipe down to close
+              </span>
             </div>
 
             {/* Header */}
             {(title || kicker) && (
-              <div className="px-5 sm:px-6 pt-1 pb-3.5 border-b border-stone-200/70 flex items-start justify-between gap-3 shrink-0">
+              <div className="px-5 sm:px-6 pt-0.5 pb-3.5 border-b border-line flex items-start justify-between gap-3 shrink-0">
                 <div className="min-w-0">
                   {kicker && (
                     <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-[0.07em] mb-1.5 ${
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-bold uppercase tracking-[0.12em] mb-1.5 ${
                         accentClass[accent] || accentClass.terra
                       }`}
                     >
@@ -131,29 +132,29 @@ export const SwingingDrawer: React.FC<SwingingDrawerProps> = ({
                     </span>
                   )}
                   {title && (
-                    <h3 className="font-display text-[26px] sm:text-[30px] leading-[1.08] text-ink truncate sm:whitespace-normal">
+                    <h3 className="font-display text-[17px] sm:text-[20px] leading-snug text-foreground uppercase tracking-tight">
                       {title}
                     </h3>
                   )}
-                  {subtitle && <p className="text-[13px] text-ink-muted mt-0.5">{subtitle}</p>}
+                  {subtitle && <p className="text-[12.5px] text-muted mt-0.5">{subtitle}</p>}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {headerRight}
                   <button
                     onClick={onClose}
                     aria-label="Close drawer"
-                    className="h-9 w-9 rounded-full bg-stone-100 hover:bg-stone-200/80 text-ink-soft flex items-center justify-center transition-colors"
+                    className="h-11 w-11 rounded-full bg-panel-2 hover:bg-line text-muted hover:text-foreground flex items-center justify-center transition-colors border border-line"
                   >
-                    <X className="h-4 w-4" />
+                    <X className="h-4.5 w-4.5" />
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Scrollable body */}
+            {/* Scrollable Body (native scroll works without fighting swipe drag) */}
             <div
-              ref={scrollRef}
               onPointerDown={(e) => e.stopPropagation()}
+              style={{ touchAction: 'pan-y' }}
               className="overflow-y-auto px-5 sm:px-6 py-4 pb-[calc(1.75rem+env(safe-area-inset-bottom,0px))] flex-1"
             >
               {children}

@@ -12,18 +12,18 @@ export const CitationChip: React.FC<{
       type="button"
       onClick={() => onClick(citation)}
       title={citation.quote}
-      className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-100/90 hover:bg-terra-soft border border-stone-200 hover:border-terra/40 text-[11px] font-mono text-ink-soft hover:text-terra-deep transition-all text-left max-w-full"
+      className="group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-panel-2 hover:bg-gold/15 border border-line hover:border-gold/50 text-[11px] font-mono text-muted hover:text-gold transition-all text-left max-w-full min-h-[34px]"
     >
       {citation.isPrivate ? (
-        <Lock className="h-3 w-3 shrink-0 text-amber-700" />
+        <Lock className="h-3 w-3 shrink-0 text-gold" />
       ) : (
-        <FileText className="h-3 w-3 shrink-0 text-ink-muted group-hover:text-terra" />
+        <FileText className="h-3 w-3 shrink-0 text-dim group-hover:text-gold" />
       )}
       <span className="truncate">
         {compact ? citation.sourceName.split('.')[0] : citation.sourceName}:{citation.lineStart}
       </span>
       {!compact && citation.date && (
-        <span className="text-ink-muted/70 shrink-0 hidden sm:inline">· {citation.date.slice(5)}</span>
+        <span className="text-dim shrink-0 hidden sm:inline">· {citation.date.slice(5)}</span>
       )}
     </button>
   );

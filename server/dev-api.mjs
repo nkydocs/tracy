@@ -5,10 +5,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '..');
-const DATA_DIR = path.join(__dirname);
-const CONFIG_FILE = path.join(DATA_DIR, '.local-config.json');
-const STATE_FILE = path.join(DATA_DIR, '.local-state.json');
+const STORE_FILE = path.join(__dirname, '.local-docs.json');
 
 const AVAILABLE_MODELS = [
   { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Recommended)', note: 'Fast, balanced reasoning' },
@@ -18,172 +15,181 @@ const AVAILABLE_MODELS = [
   { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', note: 'Ultra lightweight' },
 ];
 
-const DEFAULT_SYSTEM_PROMPT = `You are Tracy, an honest, evidence-backed year-in-review analyst.
-Every single claim must cite specific filenames and line numbers from the provided sources.
-Explicitly flag when evidence is thin or months are missing. Never invent citations.
-Respect user pushbacks and reframed conclusions as ground truth.`;
-
-const sessions = new Map();
-
-function loadConfig() {
-  if (fs.existsSync(CONFIG_FILE)) {
-    try {
-      return JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-    } catch {}
-  }
-  return {
-    adminPasswordHash: '',
-    apiKey: '',
-    model: 'gemini-4-hydrogen',
-    apiRevision: '2026-05-20',
-    systemPrompt: DEFAULT_SYSTEM_PROMPT,
-    allowPublicDemo: true,
-    defaultCurrency: '₹',
-    customBlockedTerms: ['therapy', 'salary', 'medical', 'password'],
-  };
-}
-
-function saveConfig(cfg) {
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2));
-}
-
-function loadStore() {
-  if (fs.existsSync(STATE_FILE)) {
-    try {
-      return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-    } catch {}
-  }
-  return { workspace: null, shares: {}, logs: [] };
-}
-
-function saveStore(store) {
-  fs.writeFileSync(STATE_FILE, JSON.stringify(store, null, 2));
-}
+const DEFAULT_PROMPT = `You are Tracy, an honest, evidence-backed year-in-review analyst.
+Every claim must tie to specific filenames and line numbers from the provided sources.
+Explicitly admit when evidence is thin or months are missing. Honor user pushbacks as ground truth.`;
 
 function hashPwd(pwd) {
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(pwd, salt, 32).toString('hex');
-  return `${salt}:${hash}`;
+  return `${salt}:${crypto.scryptSync(pwd, salt, 32).toString('hex')}`;
 }
-
 function verifyPwd(pwd, stored) {
   if (!stored || !stored.includes(':')) return false;
   const [salt, key] = stored.split(':');
-  const derived = crypto.scryptSync(pwd, salt, 32).toString('hex');
-  return crypto.timingSafeEqual(Buffer.from(key, 'hex'), Buffer.from(derived, 'hex'));
+  const d = crypto.scryptSync(pwd, salt, 32).toString('hex');
+  return crypto.timingSafeEqual(Buffer.from(key, 'hex'), Buffer.from(d, 'hex'));
 }
 
+function b64u(buf) {
+  return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function jwtSign(payload, secret) {
+  const header = b64u(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const body = b64u(JSON.stringify({ ...payload, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 604800 }));
+  const sig = b64u(crypto.createHmac('sha256', secret).update(`${header}.${body}`).digest());
+  return `${header}.${body}.${sig}`;
+}
+function jwtVerify(token, secret) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return null;
+  const [h, b, s] = parts;
+  const expected = b64u(crypto.createHmac('sha256', secret).update(`${h}.${b}`).digest());
+  if (expected !== s) return null;
+  try {
+    const p = JSON.parse(Buffer.from(b.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    if (p.exp < Math.floor(Date.now() / 1000)) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
+
+function loadStore() {
+  if (fs.existsSync(STORE_FILE)) {
+    try {
+      return JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
+    } catch {}
+  }
+  return { rev: 0, changes: [], docs: { users: {}, config: {}, workspaces: {}, shares: {}, auditLog: {} } };
+}
+function saveStore(s) {
+  fs.writeFileSync(STORE_FILE, JSON.stringify(s, null, 2));
+}
+function docGet(s, col, id) {
+  return s.docs[col]?.[id] || null;
+}
+function docSet(s, col, id, data) {
+  if (!s.docs[col]) s.docs[col] = {};
+  s.docs[col][id] = data;
+  s.rev += 1;
+  s.changes.push({ rev: s.rev, col, at: new Date().toISOString() });
+  s.changes = s.changes.slice(-200);
+  saveStore(s);
+  return s.rev;
+}
+function docList(s, col) {
+  return Object.values(s.docs[col] || {});
+}
+function changesSince(s, sinceRev) {
+  const cols = new Set();
+  for (const c of s.changes || []) {
+    if (c.rev > sinceRev) cols.add(c.col);
+  }
+  return { rev: s.rev, changedCols: [...cols] };
+}
+
+function ensureSeeds() {
+  const s = loadStore();
+  if (!docGet(s, 'users', 'user')) {
+    docSet(s, 'users', 'user', {
+      id: 'user',
+      username: 'user',
+      name: 'Tracy Demo User',
+      role: 'user',
+      passwordHash: hashPwd('mainpass@007'),
+      active: true,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  if (!docGet(s, 'users', 'admin')) {
+    docSet(s, 'users', 'admin', {
+      id: 'admin',
+      username: 'admin',
+      name: 'Tracy Administrator',
+      role: 'admin',
+      passwordHash: hashPwd('admin@007'),
+      active: true,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  if (!docGet(s, 'config', 'configPrivate')) {
+    docSet(s, 'config', 'configPrivate', {
+      jwtSecret: crypto.randomBytes(24).toString('hex'),
+      apiKey: '',
+      model: 'gemini-4-hydrogen',
+      apiRevision: '2026-05-20',
+      systemPrompt: DEFAULT_PROMPT,
+      allowPublicDemo: true,
+      defaultCurrency: '₹',
+      customBlockedTerms: ['therapy', 'salary', 'medical', 'password'],
+    });
+  }
+}
+ensureSeeds();
+
+function permsFor(role) {
+  return role === 'admin'
+    ? ['app.use', 'workspace.edit', 'ai.run', 'story.publish', 'admin.view', 'admin.config', 'admin.users', 'admin.db']
+    : ['app.use', 'workspace.edit', 'ai.run', 'story.publish'];
+}
 function maskKey(k) {
-  if (!k) return '';
-  if (k.length <= 8) return '••••';
-  return `${k.slice(0, 4)}••••${k.slice(-4)}`;
+  return !k ? '' : k.length <= 8 ? '••••' : `${k.slice(0, 4)}••••${k.slice(-4)}`;
 }
-
-function configView(cfg) {
+function configView(priv) {
   return {
-    hasApiKey: Boolean(cfg.apiKey),
-    apiKeyMasked: maskKey(cfg.apiKey),
-    model: cfg.model,
-    apiRevision: cfg.apiRevision,
-    systemPrompt: cfg.systemPrompt,
-    allowPublicDemo: cfg.allowPublicDemo,
-    defaultCurrency: cfg.defaultCurrency,
-    customBlockedTerms: cfg.customBlockedTerms || [],
+    hasApiKey: Boolean(priv.apiKey),
+    apiKeyMasked: maskKey(priv.apiKey),
+    model: priv.model,
+    apiRevision: priv.apiRevision,
+    systemPrompt: priv.systemPrompt,
+    allowPublicDemo: true,
+    defaultCurrency: priv.defaultCurrency,
+    customBlockedTerms: priv.customBlockedTerms || [],
     availableModels: AVAILABLE_MODELS,
   };
 }
-
-function metaOf(cfg) {
+function metaOf(priv) {
   return {
-    engine: cfg.apiKey ? 'gemini' : 'local',
-    model: cfg.model,
-    geminiConfigured: Boolean(cfg.apiKey),
+    engine: priv.apiKey ? 'gemini' : 'local',
+    model: priv.model,
+    geminiConfigured: Boolean(priv.apiKey),
     dbConnected: false,
     storageMode: 'json',
   };
 }
-
-function dbStatus() {
+function dbStatus(s) {
   return {
     connected: false,
     storageMode: 'json',
-    database: 'hickter_tracych (MySQL active on cPanel PHP)',
+    database: 'hickter_tracych (MySQL on cPanel PHP)',
     host: 'local-dev',
-    error: 'Local Node preview uses JSON storage; MySQL runs on cPanel PHP.',
-    tables: [],
+    error: 'Local preview uses JSON docs-store; cPanel runs MySQL `docs` + `changes`.',
+    rev: s.rev,
+    tables: [
+      { name: 'docs (users)', rows: docList(s, 'users').length },
+      { name: 'docs (workspaces)', rows: docList(s, 'workspaces').length },
+      { name: 'docs (shares)', rows: docList(s, 'shares').length },
+      { name: 'docs (auditLog)', rows: docList(s, 'auditLog').length },
+      { name: 'changes (realtime)', rows: s.rev },
+    ],
   };
 }
-
-function addLog(store, action, engine, status, latencyMs, note) {
-  store.logs.unshift({
-    id: `log-${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    action,
-    engine,
-    status,
-    latencyMs,
-    note,
-  });
-  store.logs = store.logs.slice(0, 40);
-  saveStore(store);
+function audit(s, action, engine, status, latencyMs, note) {
+  const id = `log-${Date.now()}-${Math.floor(Math.random() * 90 + 10)}`;
+  docSet(s, 'auditLog', id, { id, timestamp: new Date().toISOString(), action, engine, status, latencyMs, note });
 }
 
-function parseCookies(req) {
-  const out = {};
-  const raw = req.headers.cookie || '';
-  raw.split(';').forEach((pair) => {
-    const idx = pair.indexOf('=');
-    if (idx > 0) out[pair.slice(0, idx).trim()] = decodeURIComponent(pair.slice(idx + 1).trim());
-  });
-  return out;
-}
-
-function isAuthed(req) {
-  const sid = parseCookies(req).tracy_sid;
-  return Boolean(sid && sessions.has(sid));
-}
-
-function sendJson(res, status, obj, extraHeaders = {}) {
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    ...extraHeaders,
-  });
-  res.end(JSON.stringify(obj));
-}
-
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let data = '';
-    req.on('data', (chunk) => {
-      data += chunk;
-      if (data.length > 5_000_000) reject(new Error('Payload too large'));
-    });
-    req.on('end', () => {
-      try {
-        resolve(data ? JSON.parse(data) : {});
-      } catch (e) {
-        reject(new Error('Invalid JSON'));
-      }
-    });
-    req.on('error', reject);
-  });
-}
-
-function extractInteractionText(json) {
+function extractText(json) {
   const steps = Array.isArray(json?.steps) ? json.steps : [];
   let text = '';
   for (let i = steps.length - 1; i >= 0; i--) {
     if (steps[i]?.type === 'model_output') {
       const parts = (steps[i].content || []).filter((p) => p?.type === 'text').map((p) => p.text || '');
       text = parts.join('\n') + (text ? '\n' + text : '');
-    } else if (text) {
-      break;
-    }
+    } else if (text) break;
   }
   return text.trim();
 }
-
 async function callGemini({ apiKey, model, apiRevision, systemInstruction, input }) {
   const t0 = Date.now();
   const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
@@ -193,378 +199,243 @@ async function callGemini({ apiKey, model, apiRevision, systemInstruction, input
       'Content-Type': 'application/json',
       'Api-Revision': apiRevision || '2026-05-20',
     },
-    body: JSON.stringify({
-      model: model || 'gemini-4-hydrogen',
-      system_instruction: systemInstruction,
-      input,
-    }),
+    body: JSON.stringify({ model: model || 'gemini-4-hydrogen', system_instruction: systemInstruction, input }),
   });
   const latencyMs = Date.now() - t0;
-  const raw = await res.text();
-  let data = null;
-  try {
-    data = JSON.parse(raw);
-  } catch {}
-  if (!res.ok) {
-    throw Object.assign(new Error(data?.error?.message || `Gemini HTTP ${res.status}: ${raw.slice(0, 180)}`), {
-      status: res.status,
-      latencyMs,
-    });
-  }
-  return { text: extractInteractionText(data), status: res.status, latencyMs };
+  const data = await res.json().catch(() => null);
+  if (!res.ok) return { ok: false, status: res.status, latencyMs, error: data?.error?.message || `HTTP ${res.status}` };
+  return { ok: true, status: res.status, latencyMs, text: extractText(data) };
 }
 
-function buildCompactEvidence(ws) {
-  return (ws.sources || [])
-    .slice(0, 8)
-    .map((s) => {
-      const lines = (s.content || '')
-        .split('\n')
-        .slice(0, 45)
-        .map((l, idx) => `L${idx + 1}: ${l}`);
-      return `=== ${s.name} (id:${s.id}${s.isPrivate ? ', PRIVATE' : ''}) ===\n${lines.join('\n')}`;
-    })
-    .join('\n\n');
-}
-
-function localAnswerQuestion(question, ws) {
+function localAnswer(question, ws) {
   const q = question.toLowerCase();
   const monthly = ws.monthly || [];
-  const drained = [...monthly].filter((m) => !m.thinEvidence).sort((a, b) => a.energy - b.energy).slice(0, 2);
-  const peak = [...monthly].sort((a, b) => b.energy - a.energy)[0];
+  const drained = [...monthly].filter((m) => !m.thinEvidence).sort((a, b) => a.energy - b.energy);
   const thinMonths = monthly.filter((m) => m.thinEvidence).map((m) => m.month);
   const pushbacks = (ws.insights || []).filter((i) => i.pushbackStatus !== 'none');
-
   const allCites = (ws.insights || []).flatMap((i) => i.citations || []);
-  const pickCites = (terms) => {
-    const matched = allCites.filter((c) =>
-      terms.some((t) => (c.quote + ' ' + c.date + ' ' + c.sourceName).toLowerCase().includes(t))
-    );
-    return (matched.length ? matched : allCites).slice(0, 3);
+  const pick = (terms) => {
+    const m = allCites.filter((c) => terms.some((t) => (c.quote + ' ' + c.date + ' ' + c.sourceName).toLowerCase().includes(t)));
+    return (m.length ? m : allCites).slice(0, 3);
   };
-
-  if (q.includes('drain') || q.includes('worst') || q.includes('burnout') || q.includes('exhaust')) {
+  if (/drain|worst|burnout|exhaust/.test(q)) {
     const m1 = drained[0];
     const m2 = drained[1];
     return {
-      text: `Your **most draining months** were **${m1?.month}** (energy ${m1?.energy}/100, load ${m1?.load}/100, ${m1?.meetings} meetings) and **${m2?.month}** (energy ${m2?.energy}/100, load ${m2?.load}/100).\n\nWhy: Late-night meetings overlapped with scope creep and stress spending (${ws.currency}${m1?.spend?.toLocaleString() || 0} in ${m1?.month}).${
+      text: `Your **most draining months** were **${m1?.month}** (energy ${m1?.energy}/100, load ${m1?.load}/100, ${m1?.meetings} meetings) and **${m2?.month}** (energy ${m2?.energy}/100, load ${m2?.load}/100).\n\nWhy: Late-night meetings overlapped with scope creep and stress spend (${ws.currency}${m1?.spend?.toLocaleString('en-IN') || 0} in ${m1?.month}).${
         pushbacks.length ? `\n\n*Noting your ${pushbacks.length} saved pushback(s) in current context.*` : ''
       }`,
-      citations: pickCites([m1?.month?.toLowerCase() || 'sep', 'late', 'coffee', '2026-09', '2026-03']),
-      thinWarning: thinMonths.length
-        ? `${thinMonths.join(', ')} has thin evidence (${monthly.find((m) => m.thinEvidence)?.sourceCount || 0} note), so it's excluded from worst-month ranking.`
-        : undefined,
+      citations: pick([m1?.month?.toLowerCase() || 'sep', 'late', 'coffee', '2026-09']),
+      thinWarning: thinMonths.length ? `${thinMonths.join(', ')} has thin evidence and is excluded from worst-month ranking.` : undefined,
     };
   }
-
-  if (q.includes('thin') || q.includes('weak') || q.includes('missing') || q.includes('gap')) {
-    const flags = (ws.thinFlags || []).map((f) => `• **${f.area}:** ${f.reason}`).join('\n');
+  if (/thin|weak|missing|gap/.test(q)) {
     return {
-      text: `Here is where my evidence is **honestly weakest**:\n\n${flags || 'No thin flags recorded.'}\n\nUploading those missing logs will tighten confidence before you finalize next year's plan.`,
+      text: `Where my evidence is **honestly weakest**:\n\n${(ws.thinFlags || []).map((f) => `• **${f.area}:** ${f.reason}`).join('\n')}`,
       citations: [],
-      thinWarning: 'Flagged proactively so Tracy avoids inventing stories for missing months.',
+      thinWarning: 'Flagged proactively so Tracy avoids inventing missing months.',
     };
   }
-
-  if (q.includes('turning') || q.includes('changed') || q.includes('best') || q.includes('peak')) {
-    const tp = (ws.insights || []).find((i) => i.category === 'turning_point');
-    return {
-      text: `**${tp?.title || 'Key turning point'}**\n\n${tp?.claim || ''}\n\nYour highest-energy month followed closely: **${peak?.month}** (${peak?.energy}/100).`,
-      citations: tp?.citations?.slice(0, 3) || pickCites(['may', 'turning', 'ankit', 'friday']),
-    };
-  }
-
-  if (q.includes('spend') || q.includes('money') || q.includes('contradict') || q.includes('saas')) {
-    const bs = (ws.insights || []).find((i) => i.id === 'ins-b2') || (ws.insights || []).find((i) => i.category === 'blind_spot');
-    return {
-      text: `**Where spending contradicted goals:**\n\n${bs?.claim || 'Silent recurring expenses showed up during high-load months.'}\n\nMeanwhile, spending on delegation/QA consistently produced your highest post-event energy ratings.`,
-      citations: pickCites(['saas', 'analytics', 'delegation', 'renew', 'csv']),
-      thinWarning: 'Without an invoice/revenue CSV, profitability per client remains unverified.',
-    };
-  }
-
-  if (q.includes('pushback') || q.includes('reshape') || q.includes('stop') || q.includes('2027') || q.includes('next')) {
-    const pbText = pushbacks.length
-      ? pushbacks.map((p) => `• **${p.title}** (${p.pushbackStatus})${p.userNote ? ` — "${p.userNote}"` : ''}`).join('\n')
-      : 'You have not pushed back on any findings yet — tap **Push Back / Reshape** on any card in Reflect.';
-    const stopItems = (ws.plan || []).filter((p) => p.type === 'stop' || p.type === 'guardrail').slice(0, 3);
-    return {
-      text: `**Active pushbacks / feedback:**\n${pbText}\n\n**Top guardrails for ${Number(ws.year) + 1}:**\n${stopItems
-        .map((s) => `• ${s.quarter}: ${s.title} (${s.metric})`)
-        .join('\n')}`,
-      citations: allCites.slice(0, 2),
-    };
-  }
-
-  // Generic keyword citation match
   const words = q.split(/\W+/).filter((w) => w.length > 3);
-  const matchingCites = pickCites(words);
+  const matched = pick(words);
   return {
-    text: `Looking across your ${ws.sources?.length || 0} vault files for **"${question}"**:\n\nThe strongest anchor points to **${matchingCites[0]?.sourceName || 'your records'}** (${matchingCites[0]?.quote || ws.headlineSummary}). Your overall arc still centers on protecting focused energy and keeping delegation/guardrails intact.`,
-    citations: matchingCites,
-    thinWarning: thinMonths.length ? `Note: ${thinMonths.join(', ')} data is thin; interpret Q4 trends cautiously.` : undefined,
+    text: `Across your ${ws.sources?.length || 0} files for **"${question}"**: strongest anchor is **${matched[0]?.sourceName || 'your records'}** — "${matched[0]?.quote || ws.headlineSummary}".`,
+    citations: matched,
+    thinWarning: thinMonths.length ? `Note: ${thinMonths.join(', ')} evidence is thin.` : undefined,
   };
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url || '/', 'http://127.0.0.1:8787');
-  const p = url.pathname;
-  const method = req.method || 'GET';
+function evidenceText(ws) {
+  return (ws.sources || [])
+    .slice(0, 8)
+    .map((src) => `=== ${src.name} ===\n${(src.content || '').split('\n').slice(0, 40).map((l, i) => `L${i + 1}: ${l}`).join('\n')}`)
+    .join('\n\n');
+}
 
-  try {
-    const cfg = loadConfig();
-    const store = loadStore();
+function ok(res, data) {
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify({ ok: true, data }));
+}
+function bad(res, error, code = 400) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify({ ok: false, error }));
+}
 
-    if (p === '/api/health' && method === 'GET') {
-      return sendJson(res, 200, { ok: true, meta: metaOf(cfg) });
-    }
+const server = http.createServer((req, res) => {
+  let raw = '';
+  req.on('data', (c) => { raw += c; });
+  req.on('end', async () => {
+    try {
+      const body = raw ? JSON.parse(raw) : {};
+      const action = String(body.action || '');
+      const s = loadStore();
+      const priv = docGet(s, 'config', 'configPrivate');
+      const authHdr = req.headers.authorization || '';
+      const token = authHdr.startsWith('Bearer ') ? authHdr.slice(7) : '';
+      const claims = token ? jwtVerify(token, priv.jwtSecret) : null;
 
-    if (p === '/api/workspace' && method === 'GET') {
-      return sendJson(res, 200, { workspace: store.workspace, meta: metaOf(cfg) });
-    }
+      if (action === 'public.health') return ok(res, { ok: true, meta: metaOf(priv), rev: s.rev });
+      if (action === 'public.shareGet') {
+        const item = docGet(s, 'shares', String(body.slug || ''));
+        return item ? ok(res, item) : bad(res, 'Shared story not found.', 404);
+      }
 
-    if (p === '/api/workspace' && method === 'PUT') {
-      const body = await readBody(req);
-      store.workspace = body.workspace;
-      saveStore(store);
-      return sendJson(res, 200, { ok: true, workspace: store.workspace });
-    }
+      if (action === 'auth.login') {
+        const uname = String(body.username || '').trim().toLowerCase();
+        const pwd = String(body.password || '');
+        const u = docGet(s, 'users', uname);
+        if (!u || !u.active || !verifyPwd(pwd, u.passwordHash)) return bad(res, 'Invalid username or password.', 401);
+        u.lastLoginAt = new Date().toISOString();
+        docSet(s, 'users', uname, u);
+        audit(s, 'auth.login', u.role, 'ok', 2, `Signed in: ${uname}`);
+        const jwt = jwtSign({ sub: u.username, role: u.role, name: u.name }, priv.jwtSecret);
+        return ok(res, { token: jwt, user: { id: u.id, username: u.username, name: u.name, role: u.role, perms: permsFor(u.role) } });
+      }
 
-    if (p === '/api/workspace/pack' && method === 'POST') {
-      const body = await readBody(req);
-      // Let client supply canonical starter pack on reset or clear server snapshot
-      store.workspace = null;
-      saveStore(store);
-      return sendJson(res, 200, { ok: true, workspace: body.workspace || null, meta: metaOf(cfg) });
-    }
+      if (!claims) return bad(res, 'Sign in required.', 401);
 
-    if (p === '/api/analyze' && method === 'POST') {
-      const body = await readBody(req);
-      const ws = body.workspace;
-      if (!ws) return sendJson(res, 400, { error: 'Missing workspace' });
+      if (action === 'auth.session') {
+        const u = docGet(s, 'users', claims.sub);
+        if (!u || !u.active) return bad(res, 'Account disabled.', 401);
+        return ok(res, { user: { id: u.id, username: u.username, name: u.name, role: u.role, perms: permsFor(u.role) }, meta: metaOf(priv), rev: s.rev });
+      }
 
-      let note = 'Analysis refreshed using built-in Citation Engine (add Gemini key in /adminpanel for live LLM).';
-      const updated = { ...ws, lastAnalyzedAt: new Date().toISOString() };
+      if (action === 'sync.changes') {
+        const sync = changesSince(s, Number(body.sinceRev || 0));
+        return ok(res, { ...sync, meta: metaOf(priv) });
+      }
 
-      if (cfg.apiKey) {
-        try {
-          const prompt = `Analyze this user's year files and return ONLY valid JSON with keys: headlineSummary (string), honestCaveat (string). Keep it brutally honest, warm, and note thin evidence.\n\nSOURCES:\n${buildCompactEvidence(ws)}`;
-          const out = await callGemini({
-            apiKey: cfg.apiKey,
-            model: cfg.model,
-            apiRevision: cfg.apiRevision,
-            systemInstruction: cfg.systemPrompt,
-            input: prompt,
+      if (action === 'workspace.get') return ok(res, { workspace: docGet(s, 'workspaces', 'default'), meta: metaOf(priv), rev: s.rev });
+      if (action === 'workspace.save') {
+        const rev = docSet(s, 'workspaces', 'default', body.workspace);
+        return ok(res, { ok: true, rev });
+      }
+      if (action === 'workspace.reset') return ok(res, { ok: true, rev: s.rev, meta: metaOf(priv) });
+
+      if (action === 'ai.analyze') {
+        const ws = body.workspace;
+        ws.lastAnalyzedAt = new Date().toISOString();
+        let note = 'Refreshed via built-in Citation Engine (add Gemini key in /admin for live LLM).';
+        if (priv.apiKey) {
+          const r = await callGemini({
+            apiKey: priv.apiKey,
+            model: priv.model,
+            apiRevision: priv.apiRevision,
+            systemInstruction: priv.systemPrompt,
+            input: `Return ONLY JSON with keys headlineSummary, honestCaveat.\n\nSOURCES:\n${evidenceText(ws)}`,
           });
-          const cleaned = out.text.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
-          const parsed = JSON.parse(cleaned);
-          if (parsed.headlineSummary) updated.headlineSummary = parsed.headlineSummary;
-          if (parsed.honestCaveat) updated.honestCaveat = parsed.honestCaveat;
-          updated.engine = 'gemini';
-          updated.engineLabel = `Gemini Live (${cfg.model})`;
-          note = `Live analysis complete via ${cfg.model} (${out.latencyMs}ms)`;
-          addLog(store, 'analyze', cfg.model, 'ok', out.latencyMs, 'Live Gemini synthesis succeeded');
-        } catch (err) {
-          addLog(store, 'analyze', cfg.model, 'fallback', err.latencyMs || 0, err.message);
-          note = `Gemini fallback (${err.message.slice(0, 70)}) — refreshed via Citation Engine.`;
+          if (r.ok) {
+            try {
+              const p = JSON.parse(r.text.replace(/^```json\s*|\s*```$/i, ''));
+              if (p.headlineSummary) ws.headlineSummary = p.headlineSummary;
+              if (p.honestCaveat) ws.honestCaveat = p.honestCaveat;
+            } catch {}
+            note = `Live Gemini analysis complete (${r.latencyMs}ms)`;
+            audit(s, 'ai.analyze', priv.model, 'ok', r.latencyMs, 'Live synthesis');
+          } else {
+            audit(s, 'ai.analyze', priv.model, 'fallback', r.latencyMs, r.error);
+          }
+        } else {
+          audit(s, 'ai.analyze', 'local', 'ok', 9, 'Citation Engine refresh');
         }
-      } else {
-        addLog(store, 'analyze', 'local', 'ok', 12, `Parsed ${ws.sources?.length || 0} sources`);
+        const rev = docSet(s, 'workspaces', 'default', ws);
+        return ok(res, { workspace: ws, meta: metaOf(priv), note, rev });
       }
 
-      store.workspace = updated;
-      saveStore(store);
-      return sendJson(res, 200, { workspace: updated, meta: metaOf(cfg), note });
-    }
-
-    if (p === '/api/ask' && method === 'POST') {
-      const body = await readBody(req);
-      const { question, workspace } = body;
-      if (!question || !workspace) return sendJson(res, 400, { error: 'Missing question or workspace' });
-
-      if (cfg.apiKey) {
-        try {
-          const pushbacks = (workspace.insights || [])
-            .filter((i) => i.pushbackStatus !== 'none')
-            .map((i) => `- ${i.title}: [${i.pushbackStatus}] ${i.userNote || i.claim}`)
-            .join('\n');
-          const prompt = `User question: ${question}\n\nUser pushbacks to honor:\n${pushbacks || 'None yet'}\n\nSources:\n${buildCompactEvidence(workspace)}\n\nAnswer concisely in 2-4 crisp sentences citing exact filenames and line numbers (e.g. journal-notes-2026.md:9). Explicitly mention if evidence is thin.`;
-          const out = await callGemini({
-            apiKey: cfg.apiKey,
-            model: cfg.model,
-            apiRevision: cfg.apiRevision,
-            systemInstruction: cfg.systemPrompt,
-            input: prompt,
+      if (action === 'ai.ask') {
+        const local = localAnswer(String(body.question || ''), body.workspace);
+        if (priv.apiKey) {
+          const r = await callGemini({
+            apiKey: priv.apiKey,
+            model: priv.model,
+            apiRevision: priv.apiRevision,
+            systemInstruction: priv.systemPrompt,
+            input: `Question: ${body.question}\n\nSources:\n${evidenceText(body.workspace)}\n\nAnswer concisely citing filenames & lines.`,
           });
-          addLog(store, 'ask', cfg.model, 'ok', out.latencyMs, question.slice(0, 60));
-          const fallback = localAnswerQuestion(question, workspace);
-          return sendJson(res, 200, {
-            message: {
-              id: `msg-a-${Date.now()}`,
-              role: 'assistant',
-              text: out.text,
-              citations: fallback.citations,
-              thinWarning: fallback.thinWarning,
-              engine: `Gemini Live · ${cfg.model}`,
-              createdAt: new Date().toISOString(),
-            },
-            meta: metaOf(cfg),
-          });
-        } catch (err) {
-          addLog(store, 'ask', cfg.model, 'fallback', err.latencyMs || 0, err.message);
+          if (r.ok) {
+            audit(s, 'ai.ask', priv.model, 'ok', r.latencyMs, String(body.question).slice(0, 50));
+            return ok(res, {
+              message: { id: `msg-a-${Date.now()}`, role: 'assistant', text: r.text, citations: local.citations, thinWarning: local.thinWarning, engine: `Gemini Live · ${priv.model}`, createdAt: new Date().toISOString() },
+              meta: metaOf(priv),
+            });
+          }
         }
-      }
-
-      const local = localAnswerQuestion(question, workspace);
-      addLog(store, 'ask', 'local', 'ok', 8, question.slice(0, 60));
-      return sendJson(res, 200, {
-        message: {
-          id: `msg-a-${Date.now()}`,
-          role: 'assistant',
-          text: local.text,
-          citations: local.citations,
-          thinWarning: local.thinWarning,
-          engine: 'Tracy Citation Engine',
-          createdAt: new Date().toISOString(),
-        },
-        meta: metaOf(cfg),
-      });
-    }
-
-    if (p === '/api/share' && method === 'POST') {
-      const body = await readBody(req);
-      const snapshot = body.snapshot;
-      if (!snapshot) return sendJson(res, 400, { error: 'Missing snapshot' });
-      const slug = `tracy-${crypto.randomBytes(4).toString('hex')}`;
-      const publishedAt = new Date().toISOString();
-      store.shares[slug] = { snapshot: { ...snapshot, slug }, publishedAt };
-      saveStore(store);
-      addLog(store, 'share_publish', 'privacy-shield', 'ok', 5, `Published ${slug} (${snapshot.strippedCount} stripped)`);
-      return sendJson(res, 200, {
-        slug,
-        url: `/share/${slug}`,
-        publishedAt,
-        strippedCount: snapshot.strippedCount || 0,
-      });
-    }
-
-    const shareMatch = p.match(/^\/api\/share\/([^/]+)$/);
-    if (shareMatch && method === 'GET') {
-      const item = store.shares[decodeURIComponent(shareMatch[1])];
-      if (!item) return sendJson(res, 404, { error: 'Shared story not found or expired.' });
-      return sendJson(res, 200, item);
-    }
-
-    // Admin endpoints
-    if (p === '/api/admin/status' && method === 'GET') {
-      const needsSetup = !cfg.adminPasswordHash;
-      const authed = isAuthed(req);
-      return sendJson(res, 200, {
-        authenticated: authed,
-        needsSetup,
-        ...(authed ? { config: configView(cfg), db: dbStatus(), logs: store.logs } : {}),
-      });
-    }
-
-    if (p === '/api/admin/login' && method === 'POST') {
-      const body = await readBody(req);
-      const pwd = String(body.password || '');
-      if (!cfg.adminPasswordHash) {
-        if (pwd.length < 6) return sendJson(res, 400, { error: 'Password must be at least 6 characters.' });
-        cfg.adminPasswordHash = hashPwd(pwd);
-        saveConfig(cfg);
-      } else if (!verifyPwd(pwd, cfg.adminPasswordHash)) {
-        return sendJson(res, 401, { error: 'Incorrect admin password.' });
-      }
-      const sid = crypto.randomBytes(24).toString('hex');
-      sessions.set(sid, Date.now());
-      return sendJson(
-        res,
-        200,
-        { ok: true, authenticated: true, config: configView(cfg), db: dbStatus() },
-        { 'Set-Cookie': `tracy_sid=${sid}; Path=/; HttpOnly; SameSite=Lax` }
-      );
-    }
-
-    if (p === '/api/admin/logout' && method === 'POST') {
-      const sid = parseCookies(req).tracy_sid;
-      if (sid) sessions.delete(sid);
-      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': 'tracy_sid=; Path=/; Max-Age=0' });
-    }
-
-    if (p.startsWith('/api/admin/') && !isAuthed(req)) {
-      return sendJson(res, 401, { error: 'Admin authentication required.' });
-    }
-
-    if (p === '/api/admin/config' && method === 'POST') {
-      const body = await readBody(req);
-      if (body.clearApiKey) cfg.apiKey = '';
-      else if (typeof body.apiKey === 'string' && body.apiKey.trim()) cfg.apiKey = body.apiKey.trim();
-      if (body.model) cfg.model = String(body.model);
-      if (body.apiRevision) cfg.apiRevision = String(body.apiRevision);
-      if (typeof body.systemPrompt === 'string') cfg.systemPrompt = body.systemPrompt;
-      if (body.defaultCurrency) cfg.defaultCurrency = String(body.defaultCurrency);
-      if (Array.isArray(body.customBlockedTerms)) cfg.customBlockedTerms = body.customBlockedTerms;
-      saveConfig(cfg);
-      addLog(store, 'admin_config', cfg.model, 'ok', 2, cfg.apiKey ? 'API key & settings updated' : 'Settings updated (no key)');
-      return sendJson(res, 200, { ok: true, config: configView(cfg), db: dbStatus() });
-    }
-
-    if (p === '/api/admin/test-gemini' && method === 'POST') {
-      const body = await readBody(req);
-      const testKey = (body.apiKey || '').trim() || cfg.apiKey;
-      const testModel = (body.model || '').trim() || cfg.model;
-      if (!testKey) return sendJson(res, 400, { ok: false, error: 'Enter a Gemini API key first.' });
-      try {
-        const out = await callGemini({
-          apiKey: testKey,
-          model: testModel,
-          apiRevision: cfg.apiRevision,
-          systemInstruction: 'Reply in 5 words max confirming connection.',
-          input: 'Say: Tracy Gemini connection verified.',
+        audit(s, 'ai.ask', 'local', 'ok', 7, String(body.question).slice(0, 50));
+        return ok(res, {
+          message: { id: `msg-a-${Date.now()}`, role: 'assistant', text: local.text, citations: local.citations, thinWarning: local.thinWarning, engine: 'Tracy Citation Engine', createdAt: new Date().toISOString() },
+          meta: metaOf(priv),
         });
-        addLog(store, 'test_gemini', testModel, 'ok', out.latencyMs, `HTTP ${out.status}`);
-        return sendJson(res, 200, { ok: true, model: testModel, status: out.status, latencyMs: out.latencyMs, reply: out.text });
-      } catch (err) {
-        addLog(store, 'test_gemini', testModel, 'error', err.latencyMs || 0, err.message);
-        return sendJson(res, 200, { ok: false, model: testModel, error: err.message });
       }
-    }
 
-    if (p === '/api/admin/init-db' && method === 'POST') {
-      return sendJson(res, 200, {
-        ok: true,
-        message: 'Local preview uses JSON files. On cPanel, this verifies & creates all MySQL tables in hickter_tracych.',
-        db: dbStatus(),
-      });
-    }
-
-    if (p === '/api/admin/reset-demo' && method === 'POST') {
-      store.workspace = null;
-      saveStore(store);
-      return sendJson(res, 200, { ok: true, message: 'Workspace reset — reload Tracy to load clean demo pack.' });
-    }
-
-    if (p === '/api/admin/password' && method === 'POST') {
-      const body = await readBody(req);
-      if (!verifyPwd(String(body.currentPassword || ''), cfg.adminPasswordHash)) {
-        return sendJson(res, 400, { error: 'Current password is incorrect.' });
+      if (action === 'story.publish') {
+        const slug = `tracy-${crypto.randomBytes(4).toString('hex')}`;
+        const snap = { ...body.snapshot, slug };
+        const publishedAt = new Date().toISOString();
+        docSet(s, 'shares', slug, { snapshot: snap, publishedAt });
+        audit(s, 'story.publish', 'privacy-shield', 'ok', 4, `Published ${slug}`);
+        return ok(res, { slug, url: `/share/${slug}`, publishedAt, strippedCount: snap.strippedCount || 0 });
       }
-      if (String(body.newPassword || '').length < 6) {
-        return sendJson(res, 400, { error: 'New password must be at least 6 characters.' });
-      }
-      cfg.adminPasswordHash = hashPwd(String(body.newPassword));
-      saveConfig(cfg);
-      return sendJson(res, 200, { ok: true, message: 'Admin password updated.' });
-    }
 
-    return sendJson(res, 404, { error: 'API route not found' });
-  } catch (err) {
-    return sendJson(res, 500, { error: err.message || 'Server error' });
-  }
+      // Admin actions (RBAC)
+      if (action.startsWith('admin.')) {
+        if (claims.role !== 'admin') return bad(res, 'Admin access required.', 403);
+
+        if (action === 'admin.overview') {
+          const users = docList(s, 'users').map(({ passwordHash, ...rest }) => rest);
+          const logs = docList(s, 'auditLog').sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))).slice(0, 30);
+          return ok(res, {
+            config: configView(priv),
+            db: dbStatus(s),
+            logs,
+            users,
+            stats: { shares: docList(s, 'shares').length, docs: docList(s, 'workspaces').length + users.length + docList(s, 'shares').length, changes: s.rev, apiCalls: logs.length },
+          });
+        }
+        if (action === 'admin.configSave') {
+          if (body.clearApiKey) priv.apiKey = '';
+          else if (body.apiKey && String(body.apiKey).trim()) priv.apiKey = String(body.apiKey).trim();
+          if (body.model) priv.model = body.model;
+          if (body.apiRevision) priv.apiRevision = body.apiRevision;
+          if (typeof body.systemPrompt === 'string') priv.systemPrompt = body.systemPrompt;
+          if (body.defaultCurrency) priv.defaultCurrency = body.defaultCurrency;
+          if (Array.isArray(body.customBlockedTerms)) priv.customBlockedTerms = body.customBlockedTerms;
+          docSet(s, 'config', 'configPrivate', priv);
+          audit(s, 'admin.configSave', priv.model, 'ok', 2, 'Updated settings');
+          return ok(res, { config: configView(priv), db: dbStatus(s) });
+        }
+        if (action === 'admin.testGemini') {
+          const key = (body.apiKey || '').trim() || priv.apiKey;
+          const model = (body.model || '').trim() || priv.model;
+          if (!key) return bad(res, 'Enter a Gemini API key first.');
+          const r = await callGemini({ apiKey: key, model, apiRevision: priv.apiRevision, systemInstruction: 'Reply in 5 words max.', input: 'Say: Tracy Gemini connection verified.' });
+          audit(s, 'admin.testGemini', model, r.ok ? 'ok' : 'error', r.latencyMs, r.ok ? `HTTP ${r.status}` : r.error);
+          return ok(res, { ...r, model });
+        }
+        if (action === 'admin.initDb') return ok(res, { ok: true, message: 'Local preview uses JSON docs-store. On cPanel PHP, this installs `docs` + `changes` tables.', db: dbStatus(s) });
+        if (action === 'admin.resetDemo') return ok(res, { ok: true, message: 'Demo reset ready.' });
+        if (action === 'admin.userSave') {
+          const uname = String(body.username || '').trim().toLowerCase();
+          const ex = docGet(s, 'users', uname) || {};
+          docSet(s, 'users', uname, {
+            id: uname,
+            username: uname,
+            name: body.name || uname,
+            role: body.role === 'admin' ? 'admin' : 'user',
+            passwordHash: body.password ? hashPwd(body.password) : ex.passwordHash,
+            active: body.active !== false,
+            createdAt: ex.createdAt || new Date().toISOString(),
+          });
+          return ok(res, { ok: true, users: docList(s, 'users').map(({ passwordHash, ...rest }) => rest) });
+        }
+      }
+
+      return bad(res, `Unknown action: ${action}`, 404);
+    } catch (e) {
+      return bad(res, e.message || 'Server error', 500);
+    }
+  });
 });
 
-const PORT = 8787;
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Tracy local API listening on http://127.0.0.1:${PORT}`);
+server.listen(8787, '127.0.0.1', () => {
+  console.log('Tracy Collecto-style API listening on http://127.0.0.1:8787');
 });

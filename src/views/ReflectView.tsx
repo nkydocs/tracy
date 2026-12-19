@@ -47,20 +47,20 @@ const CAT_META: Record<
 > = {
   pattern: {
     label: 'Pattern',
-    pill: 'bg-pattern-soft text-pattern',
-    border: 'border-l-pattern',
+    pill: 'bg-good/15 text-good border border-good/30',
+    border: 'border-l-[#10B981]',
     icon: Repeat,
   },
   turning_point: {
     label: 'Turning Point',
-    pill: 'bg-turn-soft text-turn',
-    border: 'border-l-turn',
+    pill: 'bg-info/15 text-info border border-info/30',
+    border: 'border-l-[#3B82F6]',
     icon: GitBranch,
   },
   blind_spot: {
     label: 'Blind Spot',
-    pill: 'bg-blind-soft text-blind',
-    border: 'border-l-blind',
+    pill: 'bg-bad/15 text-bad border border-bad/30',
+    border: 'border-l-[#EF4444]',
     icon: EyeOff,
   },
 };
@@ -88,41 +88,41 @@ export const ReflectView: React.FC<ReflectViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Editorial Hero Summary */}
-      <section className="rounded-[28px] bg-ink text-paper p-6 sm:p-8 shadow-card relative overflow-hidden">
+      {/* Collecto Hero Card */}
+      <section className="hero-surface rounded-[28px] border border-gold/30 p-6 sm:p-7 shadow-card relative overflow-hidden">
         <div
-          className="absolute -right-20 -top-24 h-64 w-64 rounded-full opacity-25 pointer-events-none"
-          style={{ background: 'radial-gradient(circle, #D4573A 0%, transparent 70%)' }}
+          className="absolute -right-24 -top-24 h-72 w-72 rounded-full opacity-25 pointer-events-none"
+          style={{ background: 'radial-gradient(circle, #FFB020 0%, transparent 65%)' }}
         />
         <div className="relative z-10">
           <div className="flex flex-wrap items-center gap-2 mb-3">
-            <span className="px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold uppercase tracking-[0.08em] text-terra-soft inline-flex items-center gap-1.5">
-              <Sparkles className="h-3 w-3 text-terra" /> {workspace.year} Reflection · {workspace.personaName}
+            <span className="px-3 py-1 rounded-full bg-gold/15 border border-gold/35 text-[10.5px] font-bold uppercase tracking-[0.12em] text-gold inline-flex items-center gap-1.5">
+              <Sparkles className="h-3 w-3" /> {workspace.year} Reflection · {workspace.personaName}
             </span>
             {pushbackCount > 0 && (
-              <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-[11px] font-semibold text-emerald-200">
+              <span className="px-3 py-1 rounded-full bg-leaf/80 border border-emerald-400/40 text-[10.5px] font-bold uppercase tracking-wider text-snow">
                 {pushbackCount} user-reshaped
               </span>
             )}
           </div>
-          <h2 className="font-display text-[34px] sm:text-[46px] leading-[1.03] tracking-tight max-w-2xl">
+          <h2 className="font-display text-[22px] sm:text-[30px] leading-[1.12] uppercase tracking-tight text-foreground max-w-3xl">
             {workspace.headlineSummary}
           </h2>
-          <p className="mt-3 text-[13px] sm:text-[14px] text-stone-300 max-w-2xl leading-relaxed flex items-start gap-2">
-            <ShieldQuestion className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" />
+          <p className="mt-3 text-[13.5px] text-muted max-w-2xl leading-relaxed flex items-start gap-2">
+            <ShieldQuestion className="h-4 w-4 text-gold shrink-0 mt-0.5" />
             <span>{workspace.honestCaveat}</span>
           </p>
 
-          <div className="mt-5 flex flex-wrap gap-2">
+          <div className="mt-5 flex flex-wrap gap-2.5">
             <button
               onClick={() => onAskAbout('Which months drained me most, and why?')}
-              className="px-4 py-2 rounded-full bg-terra hover:bg-terra-deep text-white text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className="min-h-[46px] px-5 py-2 rounded-full bg-gold hover:bg-gold-2 text-[#0B070D] text-[13px] font-extrabold inline-flex items-center gap-2 transition-colors shadow-sm"
             >
               <MessageSquarePlus className="h-4 w-4" /> Ask "Which months drained me?"
             </button>
             <button
               onClick={onGoVault}
-              className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-paper text-[13px] font-semibold transition-colors"
+              className="min-h-[46px] px-4 py-2 rounded-full bg-panel-2 hover:bg-line border border-line-2 text-foreground text-[13px] font-bold transition-colors"
             >
               Inspect {workspace.sources.length} Sources
             </button>
@@ -130,32 +130,32 @@ export const ReflectView: React.FC<ReflectViewProps> = ({
         </div>
       </section>
 
-      {/* Monthly Timeline Chart */}
-      <section className="rounded-[26px] bg-[#FFFDF9] border border-stone-200/90 shadow-card p-5 sm:p-6">
+      {/* Monthly Signal Chart */}
+      <section className="rounded-[26px] bg-panel border border-line shadow-card p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted">
-              <TrendingUp className="h-3.5 w-3.5 text-terra" /> Monthly Signal
+            <div className="label-caps flex items-center gap-1.5">
+              <TrendingUp className="h-3.5 w-3.5 text-gold" /> Monthly Signal
             </div>
-            <h3 className="font-display text-[26px] leading-tight text-ink mt-0.5">
+            <h3 className="font-display text-[17px] sm:text-[20px] uppercase leading-tight text-foreground mt-1">
               {chartMode === 'energy'
-                ? 'Energy vs. Meeting & Work Load'
-                : `Monthly Spend (${workspace.currency}) & Thin-Evidence Gaps`}
+                ? 'Energy vs. Load / Drain'
+                : `Spend (${workspace.currency}) & Thin Gaps`}
             </h3>
           </div>
-          <div className="flex items-center gap-1 p-1 rounded-full bg-stone-100 border border-stone-200 self-start sm:self-auto">
+          <div className="flex items-center gap-1 p-1 rounded-full bg-ink-2 border border-line self-start sm:self-auto">
             <button
               onClick={() => setChartMode('energy')}
-              className={`px-3 py-1 rounded-full text-[12px] font-semibold transition-colors ${
-                chartMode === 'energy' ? 'bg-white text-ink shadow-sm' : 'text-ink-muted'
+              className={`min-h-[34px] px-3.5 py-1 rounded-full text-[12px] font-bold transition-colors ${
+                chartMode === 'energy' ? 'bg-gold text-[#0B070D]' : 'text-muted'
               }`}
             >
               Energy vs Load
             </button>
             <button
               onClick={() => setChartMode('spend')}
-              className={`px-3 py-1 rounded-full text-[12px] font-semibold transition-colors ${
-                chartMode === 'spend' ? 'bg-white text-ink shadow-sm' : 'text-ink-muted'
+              className={`min-h-[34px] px-3.5 py-1 rounded-full text-[12px] font-bold transition-colors ${
+                chartMode === 'spend' ? 'bg-gold text-[#0B070D]' : 'text-muted'
               }`}
             >
               Spend & Gaps
@@ -169,52 +169,47 @@ export const ReflectView: React.FC<ReflectViewProps> = ({
               <ComposedChart data={workspace.monthly} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="energyGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0F766E" stopOpacity={0.28} />
-                    <stop offset="95%" stopColor="#0F766E" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E8E3D5" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#73716B' }} axisLine={false} tickLine={false} />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#73716B' }} axisLine={false} tickLine={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(165,154,173,0.2)" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#A59AAD' }} axisLine={false} tickLine={false} />
+                <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#A59AAD' }} axisLine={false} tickLine={false} />
                 <Tooltip
                   contentStyle={{
                     borderRadius: 16,
-                    border: '1px solid #E3DEC9',
-                    background: '#FFFDF9',
+                    border: '1px solid rgba(255,176,32,0.4)',
+                    background: '#17101B',
+                    color: '#fff',
                     fontSize: 12,
                   }}
                 />
-                <Area
-                  type="monotone"
-                  dataKey="energy"
-                  name="Energy"
-                  stroke="#0F766E"
-                  strokeWidth={2.5}
-                  fill="url(#energyGrad)"
-                />
+                <Area type="monotone" dataKey="energy" name="Energy" stroke="#10B981" strokeWidth={2.6} fill="url(#energyGrad)" />
                 <Line
                   type="monotone"
                   dataKey="load"
                   name="Load / Drain"
-                  stroke="#D4573A"
-                  strokeWidth={2.2}
+                  stroke="#FFB020"
+                  strokeWidth={2.4}
                   strokeDasharray="5 4"
-                  dot={{ r: 3, fill: '#D4573A' }}
+                  dot={{ r: 3.5, fill: '#FFB020' }}
                 />
               </ComposedChart>
             </ResponsiveContainer>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={workspace.monthly} margin={{ top: 8, right: 8, left: -6, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E8E3D5" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#73716B' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: '#73716B' }} axisLine={false} tickLine={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(165,154,173,0.2)" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#A59AAD' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: '#A59AAD' }} axisLine={false} tickLine={false} />
                 <Tooltip
-                  formatter={(v: number) => `${workspace.currency}${v.toLocaleString()}`}
+                  formatter={(v: number) => `${workspace.currency}${v.toLocaleString('en-IN')}`}
                   contentStyle={{
                     borderRadius: 16,
-                    border: '1px solid #E3DEC9',
-                    background: '#FFFDF9',
+                    border: '1px solid rgba(255,176,32,0.4)',
+                    background: '#17101B',
+                    color: '#fff',
                     fontSize: 12,
                   }}
                 />
@@ -222,7 +217,7 @@ export const ReflectView: React.FC<ReflectViewProps> = ({
                   {workspace.monthly.map((entry) => (
                     <Cell
                       key={entry.month}
-                      fill={entry.thinEvidence ? '#CBD5E1' : entry.load > 75 ? '#D4573A' : '#17171A'}
+                      fill={entry.thinEvidence ? '#475569' : entry.load > 75 ? '#EF4444' : '#FFB020'}
                     />
                   ))}
                 </Bar>
@@ -231,16 +226,15 @@ export const ReflectView: React.FC<ReflectViewProps> = ({
           )}
         </div>
 
-        {/* Highlight tags including thin month warning */}
-        <div className="mt-3 pt-3 border-t border-stone-200/70 flex flex-wrap items-center gap-3 text-[12px] text-ink-muted">
+        <div className="mt-3 pt-3 border-t border-line flex flex-wrap items-center gap-3 text-[12px] text-muted">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-pattern" /> Energy
+            <span className="h-2.5 w-2.5 rounded-full bg-[#10B981]" /> Energy
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-terra" /> Load / High Drain
+            <span className="h-2.5 w-2.5 rounded-full bg-[#FFB020]" /> Load / Drain
           </span>
           {workspace.monthly.some((m) => m.thinEvidence) && (
-            <span className="inline-flex items-center gap-1.5 text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full font-medium">
+            <span className="inline-flex items-center gap-1.5 text-gold bg-gold/15 border border-gold/35 px-2.5 py-0.5 rounded-full font-bold text-[11px]">
               <AlertTriangle className="h-3 w-3" /> Thin data:{' '}
               {workspace.monthly
                 .filter((m) => m.thinEvidence)
@@ -251,7 +245,7 @@ export const ReflectView: React.FC<ReflectViewProps> = ({
         </div>
       </section>
 
-      {/* Filter pills for Insights */}
+      {/* Filter pills — Collecto Tags */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
           {[
@@ -263,17 +257,17 @@ export const ReflectView: React.FC<ReflectViewProps> = ({
             <button
               key={tab.key}
               onClick={() => setCatFilter(tab.key as any)}
-              className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold transition-all border ${
+              className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-[12px] font-bold transition-all border ${
                 catFilter === tab.key
-                  ? 'bg-ink text-paper border-ink'
-                  : 'bg-[#FFFDF9] text-ink-soft border-stone-200 hover:border-ink/40'
+                  ? 'bg-leaf text-snow border-emerald-500'
+                  : 'bg-panel text-muted border-line hover:border-line-2'
               }`}
             >
               {tab.label}
             </button>
           ))}
         </div>
-        <span className="text-[12px] text-ink-muted">Tap any citation chip to swing open raw evidence.</span>
+        <span className="text-[12px] text-muted">Tap any citation chip to swing open raw evidence.</span>
       </div>
 
       {/* Insight cards */}
@@ -285,26 +279,26 @@ export const ReflectView: React.FC<ReflectViewProps> = ({
           return (
             <article
               key={ins.id}
-              className={`rounded-[24px] bg-[#FFFDF9] border border-l-[5px] ${meta.border} ${
-                isThin ? 'thin-border' : 'border-stone-200/90'
+              className={`rounded-[24px] bg-panel border border-l-[5px] ${meta.border} ${
+                isThin ? 'thin-border' : 'border-line'
               } p-5 sm:p-6 shadow-card transition-all`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1 ${meta.pill}`}>
+                  <span className={`px-2.5 py-1 rounded-full text-[10.5px] font-extrabold uppercase tracking-[0.08em] inline-flex items-center gap-1 ${meta.pill}`}>
                     <Icon className="h-3 w-3" /> {meta.label}
                   </span>
                   {ins.month && (
-                    <span className="px-2 py-0.5 rounded-full bg-stone-100 text-[11px] font-mono text-ink-soft">
+                    <span className="px-2.5 py-0.5 rounded-full bg-panel-2 border border-line text-[11px] font-mono text-muted">
                       {ins.month}
                     </span>
                   )}
                   {isThin ? (
-                    <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold inline-flex items-center gap-1">
+                    <span className="px-2.5 py-0.5 rounded-full bg-gold/15 text-gold border border-gold/40 text-[11px] font-bold inline-flex items-center gap-1">
                       <AlertTriangle className="h-3 w-3" /> Thin Evidence ({ins.confidence}%)
                     </span>
                   ) : (
-                    <span className="text-[11px] font-mono text-ink-muted">
+                    <span className="text-[11px] font-mono text-muted">
                       {ins.strength} · {ins.confidence}%
                     </span>
                   )}
@@ -312,12 +306,12 @@ export const ReflectView: React.FC<ReflectViewProps> = ({
 
                 {ins.pushbackStatus !== 'none' && (
                   <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold capitalize ${
+                    className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider ${
                       ins.pushbackStatus === 'confirmed'
-                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        ? 'bg-good/15 text-good border border-good/35'
                         : ins.pushbackStatus === 'disputed'
-                        ? 'bg-rose-50 text-rose-800 border border-rose-200'
-                        : 'bg-sky-50 text-sky-800 border border-sky-200'
+                        ? 'bg-bad/15 text-bad border border-bad/35'
+                        : 'bg-info/15 text-info border border-info/35'
                     }`}
                   >
                     {ins.pushbackStatus === 'reshaped' ? 'Reshaped by you' : ins.pushbackStatus}
@@ -325,49 +319,47 @@ export const ReflectView: React.FC<ReflectViewProps> = ({
                 )}
               </div>
 
-              <h3 className="font-display text-[25px] sm:text-[28px] leading-[1.12] text-ink">
+              <h3 className="font-display text-[17px] sm:text-[19px] leading-snug text-foreground">
                 {ins.title}
               </h3>
-              <p className="mt-2 text-[14px] text-ink-soft leading-relaxed">{ins.claim}</p>
+              <p className="mt-2 text-[14px] text-muted leading-relaxed">{ins.claim}</p>
 
               {ins.userNote && (
-                <div className="mt-3 rounded-xl bg-sky-50/90 border border-sky-200 px-3.5 py-2.5 text-[12.5px] text-sky-950">
-                  <strong className="font-semibold">Your pushback:</strong> {ins.userNote}
+                <div className="mt-3 rounded-xl bg-info/15 border border-info/35 px-3.5 py-2.5 text-[12.5px] text-foreground">
+                  <strong className="text-info">Your pushback:</strong> {ins.userNote}
                 </div>
               )}
 
-              <p className="mt-2 text-[12px] text-ink-muted italic">{ins.honestNote}</p>
+              <p className="mt-2 text-[12px] text-dim italic">{ins.honestNote}</p>
 
-              {/* Citations */}
               <div className="mt-4 flex flex-wrap gap-1.5">
                 {ins.citations.map((c) => (
                   <CitationChip key={c.id} citation={c} onClick={onCitationClick} />
                 ))}
               </div>
 
-              {/* Actions */}
-              <div className="mt-4 pt-3.5 border-t border-stone-200/70 flex flex-wrap items-center justify-between gap-2">
+              <div className="mt-4 pt-3.5 border-t border-line flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => onQuickConfirm(ins.id)}
-                    className={`px-3 py-1.5 rounded-xl text-[12px] font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+                    className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-[12px] font-bold inline-flex items-center gap-1.5 border transition-colors ${
                       ins.pushbackStatus === 'confirmed'
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-white border-stone-200 text-ink-soft hover:border-emerald-400 hover:text-emerald-700'
+                        ? 'bg-leaf text-snow border-emerald-500'
+                        : 'bg-panel-2 border-line text-muted hover:text-good hover:border-good/50'
                     }`}
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Feels Accurate
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Accurate
                   </button>
                   <button
                     onClick={() => onPushbackClick(ins)}
-                    className="px-3 py-1.5 rounded-xl text-[12px] font-semibold inline-flex items-center gap-1.5 border bg-terra-soft/70 border-terra/30 text-terra-deep hover:bg-terra-soft transition-colors"
+                    className="min-h-[42px] px-3.5 py-1.5 rounded-xl text-[12px] font-bold inline-flex items-center gap-1.5 border bg-gold/15 border-gold/40 text-gold hover:bg-gold hover:text-[#0B070D] transition-colors"
                   >
                     <Undo2 className="h-3.5 w-3.5" /> Push Back / Reshape
                   </button>
                 </div>
                 <button
                   onClick={() => onAskAbout(`Dig deeper into: "${ins.title}". What nuance might I be missing?`)}
-                  className="text-[12px] font-semibold text-ink-muted hover:text-ink underline decoration-dotted underline-offset-4"
+                  className="text-[12px] font-bold text-muted hover:text-gold underline decoration-dotted underline-offset-4"
                 >
                   Ask follow-up →
                 </button>
@@ -377,21 +369,21 @@ export const ReflectView: React.FC<ReflectViewProps> = ({
         })}
       </div>
 
-      {/* Thin Evidence Audit Section */}
+      {/* Explicit Thin-Evidence Audit */}
       {thinCount > 0 && (
-        <section className="rounded-[24px] bg-amber-50/75 border-2 border-dashed border-amber-300/90 p-5 sm:p-6">
-          <div className="flex items-center gap-2 text-amber-900 font-bold text-[12px] uppercase tracking-wider mb-1">
+        <section className="rounded-[24px] bg-panel border-2 border-dashed border-gold/55 p-5 sm:p-6">
+          <div className="flex items-center gap-2 text-gold font-extrabold text-[11px] uppercase tracking-[0.12em] mb-1">
             <AlertTriangle className="h-4 w-4" /> Explicit Thin-Evidence Audit ({thinCount})
           </div>
-          <h3 className="font-display text-[26px] text-amber-950 leading-tight mb-3">
-            Where Tracy refuses to guess
+          <h3 className="font-display text-[19px] uppercase text-foreground leading-tight mb-3">
+            Where Tracy Refuses To Guess
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {workspace.thinFlags.map((flag) => (
-              <div key={flag.id} className="rounded-2xl bg-white/85 border border-amber-200 p-4">
-                <div className="font-semibold text-[13.5px] text-ink">{flag.area}</div>
-                <p className="text-[12px] text-ink-soft mt-1 leading-relaxed">{flag.reason}</p>
-                <div className="mt-2.5 text-[11px] font-mono text-amber-900 bg-amber-100/70 px-2.5 py-1.5 rounded-lg">
+              <div key={flag.id} className="rounded-2xl bg-panel-2 border border-line p-4">
+                <div className="font-bold text-[13.5px] text-foreground">{flag.area}</div>
+                <p className="text-[12px] text-muted mt-1 leading-relaxed">{flag.reason}</p>
+                <div className="mt-2.5 text-[11px] font-mono text-gold bg-gold/10 border border-gold/25 px-2.5 py-1.5 rounded-lg">
                   Fix: {flag.suggestedUpload}
                 </div>
               </div>

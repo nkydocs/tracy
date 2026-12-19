@@ -1,5 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Settings2, Sparkles, CheckCircle2, AlertCircle } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  LogOut,
+  Moon,
+  Shield,
+  Sparkles,
+  Sun,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AnalysisMeta,
@@ -13,7 +21,8 @@ import {
   TabKey,
   WorkspaceState,
 } from './types';
-import { api } from './lib/api';
+import { api, clearSession, getStoredUser, getToken, SessionUser } from './lib/api';
+import { applyTheme, getInitialTheme, ThemeMode } from './lib/theme';
 import { createMayaPack, createTeamPack } from './data/demoPacks';
 import { BottomTabs } from './components/BottomTabs';
 import { SwingingDrawer } from './components/SwingingDrawer';
@@ -33,10 +42,11 @@ import { PlanView } from './views/PlanView';
 import { StoryView } from './views/StoryView';
 import { AdminPanelView } from './views/AdminPanelView';
 import { SharedStoryView } from './views/SharedStoryView';
+import { LoginView } from './views/LoginView';
 
 function parseRoute(): { page: 'app' | 'admin' | 'share'; slug?: string } {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
-  if (path === '/adminpanel' || path.startsWith('/adminpanel/')) return { page: 'admin' };
+  if (path === '/admin' || path === '/adminpanel' || path.startsWith('/admin/')) return { page: 'admin' };
   const match = path.match(/^\/share\/([^/]+)$/);
   if (match) return { page: 'share', slug: decodeURIComponent(match[1]) };
   return { page: 'app' };
@@ -44,6 +54,10 @@ function parseRoute(): { page: 'app' | 'admin' | 'share'; slug?: string } {
 
 export default function App() {
   const [route, setRoute] = useState(parseRoute);
+  const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
+  const [user, setUser] = useState<SessionUser | null>(() => (getToken() ? getStoredUser() : null));
+  const [authReady, setAuthReady] = useState(false);
+
   const [tab, setTab] = useState<TabKey>('reflect');
   const [workspace, setWorkspace] = useState<WorkspaceState>(() => createMayaPack());
   const [meta, setMeta] = useState<AnalysisMeta>({
@@ -53,11 +67,19 @@ export default function App() {
     dbConnected: false,
     storageMode: 'json',
   });
+  const revRef = useRef<number>(0);
+
   const [drawer, setDrawer] = useState<DrawerMode>({ type: 'closed' });
   const [analyzing, setAnalyzing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone?: 'ok' | 'err' } | null>(null);
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((t) => (t === 'night' ? 'day' : 'night'));
 
   const showToast = useCallback((msg: string, tone: 'ok' | 'err' = 'ok') => {
     setToast({ msg, tone });
@@ -76,26 +98,71 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const loadFromServer = useCallback(async () => {
+  // Verify existing JWT session on boot
+  useEffect(() => {
+    if (!getToken()) {
+      setUser(null);
+      setAuthReady(true);
+      return;
+    }
+    api
+      .session()
+      .then((res) => {
+        setUser(res.user);
+        setMeta(res.meta);
+        revRef.current = res.rev;
+      })
+      .catch(() => {
+        clearSession();
+        setUser(null);
+      })
+      .finally(() => setAuthReady(true));
+  }, []);
+
+  const loadWorkspace = useCallback(async () => {
+    if (!getToken()) return;
     try {
       const res = await api.getWorkspace();
       if (res.workspace?.sources?.length) setWorkspace(res.workspace);
       if (res.meta) setMeta(res.meta);
+      if (typeof res.rev === 'number') revRef.current = res.rev;
     } catch {
-      // Keep pre-loaded client demo state gracefully if backend unreachable
+      // Keep starter pack if empty
     }
   }, []);
 
   useEffect(() => {
-    loadFromServer();
-  }, [loadFromServer]);
+    if (user) loadWorkspace();
+  }, [user, loadWorkspace]);
+
+  // Collecto realtime polling (`sync.changes`) every 6 seconds
+  useEffect(() => {
+    if (!user || route.page !== 'app') return;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await api.syncChanges(revRef.current);
+        setMeta(res.meta);
+        if (res.rev > revRef.current) {
+          revRef.current = res.rev;
+          if (res.changedCols.includes('workspaces')) {
+            const wsRes = await api.getWorkspace();
+            if (wsRes.workspace?.sources?.length) setWorkspace(wsRes.workspace);
+          }
+        }
+      } catch {
+        // Silent retry
+      }
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [user, route.page]);
 
   const persistWorkspace = useCallback(async (next: WorkspaceState) => {
     setWorkspace(next);
     try {
-      await api.saveWorkspace(next);
+      const res = await api.saveWorkspace(next);
+      if (typeof res.rev === 'number') revRef.current = res.rev;
     } catch {
-      // Non-fatal in offline demo
+      // Non-fatal
     }
   }, []);
 
@@ -110,8 +177,7 @@ export default function App() {
       id: `src-${Date.now()}`,
       uploadedAt: new Date().toISOString(),
     };
-    const next = { ...workspace, sources: [created, ...workspace.sources] };
-    persistWorkspace(next);
+    persistWorkspace({ ...workspace, sources: [created, ...workspace.sources] });
     showToast(`Added "${created.name}" (${created.lineCount} lines)`);
   };
 
@@ -131,20 +197,19 @@ export default function App() {
   };
 
   const handleDeleteSource = (sourceId: string) => {
-    const next = { ...workspace, sources: workspace.sources.filter((s) => s.id !== sourceId) };
-    persistWorkspace(next);
-    showToast('Source removed from vault');
+    persistWorkspace({ ...workspace, sources: workspace.sources.filter((s) => s.id !== sourceId) });
+    showToast('Source removed');
   };
 
   const handleSwitchPack = async (packId: 'solo_maya' | 'team_raipur') => {
     try {
-      const res = await api.loadPack(packId);
-      setWorkspace(res.workspace);
+      const res = await api.resetPack(packId);
       setMeta(res.meta);
-    } catch {
-      setWorkspace(packId === 'solo_maya' ? createMayaPack() : createTeamPack());
-    }
-    showToast(packId === 'solo_maya' ? 'Loaded Solo Founder (Maya)' : 'Loaded Team Crew (Kaveri)');
+      revRef.current = res.rev;
+    } catch {}
+    const fresh = packId === 'solo_maya' ? createMayaPack() : createTeamPack();
+    await persistWorkspace(fresh);
+    showToast(packId === 'solo_maya' ? 'Loaded Solo Pack (Maya)' : 'Loaded Team Pack (Kaveri)');
   };
 
   const handleAnalyze = async () => {
@@ -153,8 +218,9 @@ export default function App() {
       const res = await api.analyze(workspace);
       setWorkspace(res.workspace);
       setMeta(res.meta);
+      revRef.current = res.rev;
       setTab('reflect');
-      showToast(res.note || `Analysis refreshed (${res.meta.engine === 'gemini' ? 'Gemini Live' : 'Citation Engine'})`);
+      showToast(res.note || 'Analysis updated');
     } catch (err: any) {
       showToast(err.message || 'Analysis failed', 'err');
     } finally {
@@ -169,7 +235,7 @@ export default function App() {
         : i
     );
     persistWorkspace({ ...workspace, insights: nextInsights });
-    showToast('Feedback saved — future Q&A will honor this');
+    showToast('Feedback saved for future Q&A');
   };
 
   const handleSavePushback = (id: string, status: PushbackStatus, userNote: string, claim: string) => {
@@ -186,7 +252,7 @@ export default function App() {
         : i
     );
     persistWorkspace({ ...workspace, insights: nextInsights });
-    showToast(status === 'disputed' ? 'Marked disputed — hidden from Story' : 'Conclusion reshaped & saved');
+    showToast(status === 'disputed' ? 'Disputed — removed from Story' : 'Conclusion reshaped & saved');
   };
 
   const handleAsk = async (question: string) => {
@@ -212,7 +278,7 @@ export default function App() {
           {
             id: `msg-e-${Date.now()}`,
             role: 'assistant',
-            text: `Couldn't reach the backend (${err.message}). Try again or check /adminpanel.`,
+            text: `Couldn't reach the backend (${err.message}).`,
             createdAt: new Date().toISOString(),
           },
         ],
@@ -228,19 +294,21 @@ export default function App() {
       ? workspace.plan.map((p) => (p.id === item.id ? item : p))
       : [...workspace.plan, item];
     persistWorkspace({ ...workspace, plan: nextPlan });
-    showToast(exists ? 'Commitment updated' : `Added to ${item.quarter}`);
+    showToast(exists ? 'Goal updated' : `Added to ${item.quarter}`);
   };
 
   const handleTogglePlanDone = (id: string) => {
-    const nextPlan = workspace.plan.map((p) =>
-      p.id === id ? { ...p, status: (p.status === 'done' ? 'planned' : 'done') as PlanItem['status'] } : p
-    );
-    persistWorkspace({ ...workspace, plan: nextPlan });
+    persistWorkspace({
+      ...workspace,
+      plan: workspace.plan.map((p) =>
+        p.id === id ? { ...p, status: (p.status === 'done' ? 'planned' : 'done') as PlanItem['status'] } : p
+      ),
+    });
   };
 
   const handleDeletePlanItem = (id: string) => {
     persistWorkspace({ ...workspace, plan: workspace.plan.filter((p) => p.id !== id) });
-    showToast('Commitment removed');
+    showToast('Goal removed');
   };
 
   const handleUpdatePrivacy = (rules: PrivacyRules) => {
@@ -256,7 +324,7 @@ export default function App() {
         ...workspace,
         publishedShare: { slug: res.slug, url, publishedAt: res.publishedAt, strippedCount: res.strippedCount },
       });
-      showToast(`Published safe story (${res.strippedCount} private items stripped)`);
+      showToast(`Published safe link (${res.strippedCount} private items stripped)`);
     } catch (err: any) {
       showToast(err.message || 'Publish failed', 'err');
     } finally {
@@ -264,67 +332,129 @@ export default function App() {
     }
   };
 
-  // Sub-routes
+  const handleLogout = () => {
+    clearSession();
+    setUser(null);
+    navigate('/');
+  };
+
+  // Public shared story — no login required!
+  if (route.page === 'share' && route.slug) {
+    return <SharedStoryView slug={route.slug} onBack={() => navigate('/')} />;
+  }
+
+  if (!authReady) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center text-muted text-[13px] font-mono">
+        Booting Tracy…
+      </div>
+    );
+  }
+
+  // Admin route
   if (route.page === 'admin') {
+    if (!user || user.role !== 'admin') {
+      return (
+        <LoginView
+          mode="admin"
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onSwitchMode={(m) => navigate(m === 'admin' ? '/admin' : '/')}
+          onSuccess={(u) => {
+            setUser(u);
+            navigate('/admin');
+          }}
+        />
+      );
+    }
     return (
       <AdminPanelView
+        user={user}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onBack={() => navigate('/')}
-        onConfigUpdated={() => {
-          loadFromServer();
+        onLogout={handleLogout}
+        onConfigUpdated={loadWorkspace}
+      />
+    );
+  }
+
+  // User App route — requires login (`user` / `mainpass@007` or `admin`)
+  if (!user) {
+    return (
+      <LoginView
+        mode="user"
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onSwitchMode={(m) => navigate(m === 'admin' ? '/admin' : '/')}
+        onSuccess={(u) => {
+          setUser(u);
+          navigate(u.role === 'admin' ? '/' : '/');
         }}
       />
     );
   }
 
-  if (route.page === 'share' && route.slug) {
-    return <SharedStoryView slug={route.slug} onBack={() => navigate('/')} />;
-  }
-
-  // Drawer title metadata
   const drawerMeta = getDrawerMeta(drawer);
 
   return (
     <div className="min-h-dvh flex flex-col">
       {/* Compact Sticky Header */}
-      <header className="sticky top-0 z-30 no-print bg-paper/85 backdrop-blur-md border-b border-stone-200/70">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <button onClick={() => setTab('reflect')} className="flex items-center gap-2.5 group">
-            <div className="h-9 w-9 rounded-[12px] bg-ink text-paper flex items-center justify-center relative shrink-0 shadow-sm">
-              <span className="font-display text-[22px] leading-none">T</span>
-              <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-terra border-2 border-paper" />
+      <header className="sticky top-0 z-30 no-print bg-panel/85 backdrop-blur-lg border-b border-line">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+          <button onClick={() => setTab('reflect')} className="flex items-center gap-2.5 shrink-0">
+            <div className="h-9 w-9 rounded-xl bg-ink-2 border border-gold/50 text-foreground flex items-center justify-center relative">
+              <span className="font-display text-[17px] leading-none">T</span>
+              <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-gold" />
             </div>
             <div className="text-left leading-tight">
-              <div className="font-display text-[24px] leading-none text-ink tracking-tight">Tracy</div>
-              <div className="text-[10.5px] font-medium text-ink-muted hidden sm:block">
-                Evidence-backed year reflection
+              <div className="font-display text-[17px] uppercase leading-none text-foreground">Tracy</div>
+              <div className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-muted hidden sm:block mt-0.5">
+                Year-in-Review Analyst
               </div>
             </div>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
-              onClick={() => navigate('/adminpanel')}
-              title="Open /adminpanel to configure Gemini API key"
-              className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+              onClick={() => navigate('/admin')}
+              className={`min-h-[38px] px-2.5 sm:px-3 rounded-full text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 border transition-colors ${
                 meta.geminiConfigured
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-[#FFFDF9] border-stone-200 text-ink-soft hover:border-terra/40'
+                  ? 'bg-good/15 border-good/35 text-good'
+                  : 'bg-panel-2 border-line text-gold hover:border-gold/50'
               }`}
             >
-              <Sparkles className={`h-3 w-3 ${meta.geminiConfigured ? 'text-emerald-600' : 'text-terra'}`} />
+              <Sparkles className="h-3 w-3 shrink-0" />
               <span className="hidden sm:inline">
-                {meta.geminiConfigured ? `Gemini Live` : 'Citation Engine'}
+                {meta.geminiConfigured ? 'Gemini Live' : 'Citation Engine'}
               </span>
-              <span className="sm:hidden">{meta.geminiConfigured ? 'Live' : 'Demo'}</span>
+              <span className="sm:hidden">{meta.geminiConfigured ? 'Live' : 'AI'}</span>
             </button>
 
             <button
-              onClick={() => navigate('/adminpanel')}
-              aria-label="Admin Panel"
-              title="/adminpanel"
-              className="h-9 w-9 rounded-full bg-[#FFFDF9] border border-stone-200 hover:border-ink text-ink-soft hover:text-ink flex items-center justify-center transition-colors"
+              onClick={toggleTheme}
+              aria-label="Toggle Day/Night"
+              className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-gold text-muted hover:text-gold flex items-center justify-center transition-colors"
             >
-              <Settings2 className="h-4 w-4" />
+              {theme === 'night' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <button
+              onClick={() => navigate('/admin')}
+              aria-label="Admin Portal"
+              title="/admin Portal"
+              className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-berry text-muted hover:text-rose flex items-center justify-center transition-colors"
+            >
+              <Shield className="h-4 w-4" />
+            </button>
+
+            <button
+              onClick={handleLogout}
+              aria-label="Sign out"
+              title={`Sign out (${user.username})`}
+              className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-bad text-muted hover:text-bad flex items-center justify-center transition-colors"
+            >
+              <LogOut className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -338,7 +468,7 @@ export default function App() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: 0.16 }}
           >
             {tab === 'vault' && (
               <VaultView
@@ -399,7 +529,6 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      {/* Bottom Floating Tabs + Quick Swinging Drawer FAB */}
       <BottomTabs
         active={tab}
         onChange={setTab}
@@ -408,7 +537,6 @@ export default function App() {
         thinCount={workspace.thinFlags.length}
       />
 
-      {/* Signature Swinging Bottom Drawer */}
       <SwingingDrawer
         open={drawer.type !== 'closed'}
         onClose={() => setDrawer({ type: 'closed' })}
@@ -456,24 +584,25 @@ export default function App() {
         )}
       </SwingingDrawer>
 
-      {/* Toast notification */}
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: 24, scale: 0.95 }}
+            initial={{ opacity: 0, y: 20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 16, scale: 0.95 }}
+            exit={{ opacity: 0, y: 12, scale: 0.95 }}
             className="fixed top-20 left-1/2 -translate-x-1/2 z-50 no-print"
           >
             <div
-              className={`px-4 py-2 rounded-full shadow-lg text-[13px] font-semibold inline-flex items-center gap-2 ${
-                toast.tone === 'err' ? 'bg-blind text-white' : 'bg-ink text-paper'
+              className={`px-4 py-2.5 rounded-full shadow-lg text-[13px] font-bold inline-flex items-center gap-2 border ${
+                toast.tone === 'err'
+                  ? 'bg-bad text-snow border-red-400'
+                  : 'bg-panel border-gold/50 text-foreground'
               }`}
             >
               {toast.tone === 'err' ? (
                 <AlertCircle className="h-4 w-4" />
               ) : (
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                <CheckCircle2 className="h-4 w-4 text-good" />
               )}
               {toast.msg}
             </div>
@@ -495,48 +624,48 @@ function getDrawerMeta(drawer: DrawerMode): {
       return {
         kicker: 'Verified Citation',
         title: drawer.citation.sourceName,
-        subtitle: `Anchored to lines ${drawer.citation.lineStart}–${drawer.citation.lineEnd}`,
+        subtitle: `Lines ${drawer.citation.lineStart}–${drawer.citation.lineEnd}`,
         accent: 'terra',
       };
     case 'pushback':
       return {
         kicker: 'Push Back & Reshape',
         title: drawer.insight.title,
-        subtitle: 'Tell Tracy where context differs — changes ripple across Ask & Story.',
+        subtitle: 'Refinements ripple into Ask & Story immediately.',
         accent: 'turn',
       };
     case 'upload':
       return {
         kicker: 'Evidence Vault',
-        title: 'Add a Source File or Note',
-        subtitle: 'Upload .csv, .ics, .md, .txt, .json or paste raw entries.',
+        title: 'Add Source File',
+        subtitle: '.csv, .ics, .md, .txt, .json or pasted notes',
         accent: 'terra',
       };
     case 'source':
       return {
-        kicker: drawer.source.isPrivate ? 'Private Source (Excluded from Story)' : 'Source Inspector',
+        kicker: drawer.source.isPrivate ? 'Private Source (Excluded)' : 'Source Inspector',
         title: drawer.source.name,
-        subtitle: `${drawer.source.lineCount} indexed lines · Amber lines are auto-redacted`,
-        accent: drawer.source.isPrivate ? 'turn' : 'pattern',
+        subtitle: `${drawer.source.lineCount} lines · Gold-highlighted lines auto-redact`,
+        accent: drawer.source.isPrivate ? 'terra' : 'pattern',
       };
     case 'privacy':
       return {
         kicker: 'Privacy Shield Audit',
-        title: `${drawer.snapshot.strippedCount} Private Items Stripped`,
-        subtitle: 'Zero private text enters the published share link.',
+        title: `${drawer.snapshot.strippedCount} Stripped`,
+        subtitle: 'Physically excluded from published Story JSON.',
         accent: 'pattern',
       };
     case 'plan_item':
       return {
         kicker: 'Upcoming Year Plan',
-        title: drawer.item ? 'Edit Commitment' : 'New Realistic Commitment',
+        title: drawer.item ? 'Edit Goal' : 'New Goal',
         accent: 'pattern',
       };
     case 'quick_actions':
       return {
-        kicker: 'Tracy Command Drawer',
-        title: 'Jump, Upload, or Ask',
-        subtitle: 'Swipe down anytime to tuck this drawer back into the dock.',
+        kicker: 'Command Drawer',
+        title: 'Quick Actions',
+        subtitle: 'Swipe down to tuck back into the dock.',
         accent: 'ink',
       };
     default:

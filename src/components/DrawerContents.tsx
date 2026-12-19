@@ -35,24 +35,24 @@ export const CitationDrawerBody: React.FC<{
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-terra-soft/70 border border-terra/25 p-4">
-        <div className="text-[11px] font-mono font-semibold text-terra-deep uppercase tracking-wider mb-1">
-          Cited Excerpt · {citation.date || 'Undated'}
+      <div className="rounded-2xl bg-gold/10 border border-gold/30 p-4">
+        <div className="text-[10.5px] font-mono font-bold text-gold uppercase tracking-[0.12em] mb-1">
+          Verified Evidence · {citation.date || 'Undated'}
         </div>
-        <blockquote className="text-[14px] text-ink font-medium leading-relaxed">
+        <blockquote className="text-[14px] text-foreground font-medium leading-relaxed">
           “{citation.quote}”
         </blockquote>
       </div>
 
       {source ? (
         <div>
-          <div className="flex items-center justify-between text-[12px] text-ink-muted mb-2">
-            <span className="font-mono">{source.name}</span>
+          <div className="flex items-center justify-between text-[12px] text-muted mb-2 font-mono">
+            <span>{source.name}</span>
             <span>
-              Lines {citation.lineStart}–{citation.lineEnd} of {source.lineCount}
+              Lines {citation.lineStart}–{citation.lineEnd} / {source.lineCount}
             </span>
           </div>
-          <div className="rounded-2xl bg-ink text-stone-100 p-3 font-mono text-[12px] overflow-x-auto space-y-1">
+          <div className="rounded-2xl bg-[#0B070D] border border-line-2 text-stone-200 p-3 font-mono text-[12px] overflow-x-auto space-y-1">
             {lines.slice(startIdx, endIdx).map((line, i) => {
               const ln = startIdx + i + 1;
               const active = ln >= citation.lineStart && ln <= citation.lineEnd;
@@ -61,7 +61,7 @@ export const CitationDrawerBody: React.FC<{
                 <div
                   key={ln}
                   className={`flex gap-3 px-2 py-1 rounded-lg ${
-                    active ? 'bg-terra/30 text-white font-semibold' : 'text-stone-400'
+                    active ? 'bg-gold/25 text-white font-semibold' : 'text-stone-400'
                   }`}
                 >
                   <span className="w-6 text-right opacity-60 shrink-0 select-none">{ln}</span>
@@ -79,7 +79,7 @@ export const CitationDrawerBody: React.FC<{
           </div>
         </div>
       ) : (
-        <p className="text-[13px] text-ink-muted">Original file is not currently in the vault.</p>
+        <p className="text-[13px] text-muted">Original file is not currently in the vault.</p>
       )}
     </div>
   );
@@ -99,18 +99,16 @@ export const PushbackDrawerBody: React.FC<{
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3.5 text-[13px] text-ink-soft">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-ink-muted mb-1">
-          Original Finding
-        </div>
+      <div className="rounded-2xl bg-panel-2 border border-line p-3.5 text-[13px] text-muted">
+        <div className="label-caps mb-1">Original Finding</div>
         {insight.originalClaim || insight.claim}
       </div>
 
       <div className="grid grid-cols-3 gap-2">
         {[
           { key: 'reshaped' as const, label: 'Reshape', icon: Undo2, desc: 'Add nuance' },
-          { key: 'disputed' as const, label: 'Dispute', icon: XCircle, desc: 'Remove from Story' },
-          { key: 'confirmed' as const, label: 'Confirm', icon: CheckCircle2, desc: 'Keep as true' },
+          { key: 'disputed' as const, label: 'Dispute', icon: XCircle, desc: 'Hide in Story' },
+          { key: 'confirmed' as const, label: 'Confirm', icon: CheckCircle2, desc: 'Verified' },
         ].map((opt) => {
           const Icon = opt.icon;
           const active = mode === opt.key;
@@ -119,43 +117,39 @@ export const PushbackDrawerBody: React.FC<{
               key={opt.key}
               type="button"
               onClick={() => setMode(opt.key)}
-              className={`rounded-2xl border p-3 text-left transition-all ${
+              className={`min-h-[76px] rounded-2xl border p-3 text-left transition-all ${
                 active
-                  ? 'bg-ink text-paper border-ink'
-                  : 'bg-white text-ink-soft border-stone-200 hover:border-ink/40'
+                  ? 'bg-leaf text-snow border-emerald-500'
+                  : 'bg-panel-2 text-muted border-line hover:border-line-2'
               }`}
             >
               <Icon className="h-4 w-4 mb-1.5" />
-              <div className="font-semibold text-[13px]">{opt.label}</div>
-              <div className={`text-[11px] ${active ? 'text-stone-300' : 'text-ink-muted'}`}>{opt.desc}</div>
+              <div className="font-bold text-[13px]">{opt.label}</div>
+              <div className={`text-[11px] ${active ? 'text-emerald-100' : 'text-dim'}`}>{opt.desc}</div>
             </button>
           );
         })}
       </div>
 
       <div>
-        <label className="block text-[12px] font-semibold text-ink mb-1">
-          Push back / give Tracy context it missed
-        </label>
+        <label className="label-caps block mb-1.5">Your Pushback / Context</label>
         <textarea
           value={note}
           onChange={(e) => setNote(e.target.value)}
           rows={3}
           placeholder='e.g. "That August dip was a planned family trip — not client burnout."'
-          className="w-full rounded-2xl bg-white border border-stone-300 focus:border-terra focus:outline-none focus:ring-2 focus:ring-terra/20 p-3 text-[13.5px]"
+          className="w-full rounded-2xl bg-ink-2 border border-line-2 text-foreground focus:border-gold focus:outline-none p-3 text-[13.5px]"
         />
       </div>
 
       {mode === 'reshaped' && (
         <div>
-          <label className="block text-[12px] font-semibold text-ink mb-1">
-            Reframed conclusion (updates Reflect, Ask & Story)
-          </label>
+          <label className="label-caps block mb-1.5">Reframed Conclusion</label>
           <textarea
             value={claim}
             onChange={(e) => setClaim(e.target.value)}
             rows={3}
-            className="w-full rounded-2xl bg-white border border-stone-300 focus:border-terra focus:outline-none focus:ring-2 focus:ring-terra/20 p-3 text-[13.5px]"
+            className="w-full rounded-2xl bg-ink-2 border border-line-2 text-foreground focus:border-gold focus:outline-none p-3 text-[13.5px]"
           />
         </div>
       )}
@@ -164,7 +158,7 @@ export const PushbackDrawerBody: React.FC<{
         <button
           type="button"
           onClick={onClose}
-          className="px-4 py-2 rounded-xl bg-stone-100 text-ink-soft text-[13px] font-semibold"
+          className="min-h-[44px] px-4 py-2 rounded-xl bg-panel-2 text-muted border border-line text-[13px] font-semibold"
         >
           Cancel
         </button>
@@ -174,7 +168,7 @@ export const PushbackDrawerBody: React.FC<{
             onSave(insight.id, mode, note.trim(), claim.trim());
             onClose();
           }}
-          className="px-5 py-2 rounded-xl bg-terra hover:bg-terra-deep text-white text-[13px] font-semibold shadow-sm"
+          className="min-h-[44px] px-5 py-2 rounded-xl bg-gold hover:bg-gold-2 text-[#0B070D] text-[13px] font-extrabold shadow-sm"
         >
           Save Reshape
         </button>
@@ -232,7 +226,7 @@ export const UploadDrawerBody: React.FC<{
     <form onSubmit={handleSubmit} className="space-y-4">
       <div
         onClick={() => fileRef.current?.click()}
-        className="rounded-2xl border-2 border-dashed border-stone-300 hover:border-terra bg-stone-50 hover:bg-terra-soft/40 p-5 text-center cursor-pointer transition-all"
+        className="rounded-2xl border-2 border-dashed border-line-2 hover:border-gold bg-panel-2 p-5 text-center cursor-pointer transition-all"
       >
         <input
           ref={fileRef}
@@ -241,58 +235,55 @@ export const UploadDrawerBody: React.FC<{
           className="hidden"
           onChange={handleFile}
         />
-        <FileUp className="h-6 w-6 mx-auto text-terra mb-1.5" />
-        <div className="font-semibold text-[14px] text-ink">
+        <FileUp className="h-6 w-6 mx-auto text-gold mb-1.5" />
+        <div className="font-bold text-[14px] text-foreground">
           Tap to pick a file (.csv, .ics, .md, .txt, .json)
         </div>
-        <div className="text-[12px] text-ink-muted mt-0.5">Or paste journal / retro / CSV lines below</div>
+        <div className="text-[12px] text-muted mt-0.5">Or paste raw journal / retro / CSV lines below</div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label className="block text-[12px] font-semibold mb-1">File label</label>
+          <label className="label-caps block mb-1.5">File Label</label>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="november-journal.md"
-            className="w-full rounded-xl bg-white border border-stone-300 px-3 py-2 text-[13px] focus:border-terra focus:outline-none"
+            className="w-full min-h-[44px] rounded-xl bg-ink-2 border border-line-2 px-3 py-2 text-[13px] text-foreground focus:border-gold focus:outline-none"
           />
         </div>
         <div>
-          <label className="block text-[12px] font-semibold mb-1">Date range</label>
+          <label className="label-caps block mb-1.5">Date Range</label>
           <input
             value={dateRange}
             onChange={(e) => setDateRange(e.target.value)}
             placeholder="Nov 2026"
-            className="w-full rounded-xl bg-white border border-stone-300 px-3 py-2 text-[13px] focus:border-terra focus:outline-none"
+            className="w-full min-h-[44px] rounded-xl bg-ink-2 border border-line-2 px-3 py-2 text-[13px] text-foreground focus:border-gold focus:outline-none"
           />
         </div>
       </div>
 
       <div>
-        <label className="block text-[12px] font-semibold mb-1">
-          Raw text / CSV / ICS content{' '}
-          <span className="font-normal text-ink-muted">(wrap secrets in [PRIVATE]…[/PRIVATE])</span>
-        </label>
+        <label className="label-caps block mb-1.5">Raw Content (tag secrets with [PRIVATE]…[/PRIVATE])</label>
         <textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
           rows={6}
           placeholder={`2026-11-12: Closed Q4 sprint cleanly with zero late nights.\n2026-11-18: [PRIVATE] Personal doctor visit [/PRIVATE]`}
-          className="w-full rounded-2xl bg-white border border-stone-300 p-3 font-mono text-[12.5px] focus:border-terra focus:outline-none"
+          className="w-full rounded-2xl bg-ink-2 border border-line-2 p-3 font-mono text-[12.5px] text-foreground focus:border-gold focus:outline-none"
           required
         />
       </div>
 
-      <label className="flex items-center gap-2.5 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 cursor-pointer">
+      <label className="flex items-center gap-3 rounded-xl bg-gold/10 border border-gold/30 px-3.5 py-3 cursor-pointer">
         <input
           type="checkbox"
           checked={isPrivate}
           onChange={(e) => setIsPrivate(e.target.checked)}
-          className="rounded border-amber-400 text-amber-700 focus:ring-amber-500"
+          className="h-4 w-4 accent-[#FFB020]"
         />
-        <span className="text-[12.5px] text-amber-950 font-medium">
-          Mark entire file Private (excluded from shareable Year-in-Review Story)
+        <span className="text-[12.5px] text-foreground font-semibold">
+          Lock entire file Private (excluded from shareable Story)
         </span>
       </label>
 
@@ -300,13 +291,13 @@ export const UploadDrawerBody: React.FC<{
         <button
           type="button"
           onClick={onClose}
-          className="px-4 py-2 rounded-xl bg-stone-100 text-ink-soft text-[13px] font-semibold"
+          className="min-h-[44px] px-4 py-2 rounded-xl bg-panel-2 border border-line text-muted text-[13px] font-semibold"
         >
           Cancel
         </button>
         <button
           type="submit"
-          className="px-5 py-2 rounded-xl bg-ink hover:bg-terra text-paper text-[13px] font-semibold transition-colors"
+          className="min-h-[44px] px-5 py-2 rounded-xl bg-gold hover:bg-gold-2 text-[#0B070D] text-[13px] font-extrabold transition-colors"
         >
           Add to Vault
         </button>
@@ -322,18 +313,18 @@ export const SourceDrawerBody: React.FC<{ source: SourceDocument }> = ({ source 
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2 text-[11.5px] font-mono">
-        <span className="px-2.5 py-1 rounded-full bg-stone-100 text-ink-soft">{source.kind}</span>
-        <span className="px-2.5 py-1 rounded-full bg-stone-100 text-ink-soft">{source.lineCount} lines</span>
-        <span className="px-2.5 py-1 rounded-full bg-stone-100 text-ink-soft">{source.dateRange}</span>
+      <div className="flex flex-wrap gap-2 text-[11px] font-mono">
+        <span className="px-2.5 py-1 rounded-full bg-panel-2 border border-line text-muted">{source.kind}</span>
+        <span className="px-2.5 py-1 rounded-full bg-panel-2 border border-line text-muted">{source.lineCount} lines</span>
+        <span className="px-2.5 py-1 rounded-full bg-panel-2 border border-line text-muted">{source.dateRange}</span>
         {source.isPrivate && (
-          <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-bold inline-flex items-center gap-1">
-            <Lock className="h-3 w-3" /> Entirely Private
+          <span className="px-2.5 py-1 rounded-full bg-gold/20 border border-gold/40 text-gold font-bold inline-flex items-center gap-1">
+            <Lock className="h-3 w-3" /> Private Locked
           </span>
         )}
       </div>
 
-      <div className="rounded-2xl bg-ink text-stone-100 p-3 font-mono text-[11.5px] overflow-x-auto space-y-0.5 max-h-[54dvh] overflow-y-auto">
+      <div className="rounded-2xl bg-[#0B070D] border border-line-2 text-stone-200 p-3 font-mono text-[11.5px] overflow-x-auto space-y-0.5 max-h-[54dvh] overflow-y-auto">
         {lines.map((line, idx) => {
           if (!source.isPrivate && /\[PRIVATE\]/i.test(line)) inPriv = true;
           const marked = source.isPrivate || inPriv || /#private/i.test(line);
@@ -342,7 +333,7 @@ export const SourceDrawerBody: React.FC<{ source: SourceDocument }> = ({ source 
             <div
               key={idx}
               className={`flex gap-3 px-2 py-0.5 rounded ${
-                marked ? 'bg-amber-500/20 text-amber-100' : 'text-stone-300'
+                marked ? 'bg-amber-500/20 text-amber-200' : 'text-stone-300'
               }`}
             >
               <span className="w-6 text-right opacity-50 select-none shrink-0">{idx + 1}</span>
@@ -358,31 +349,27 @@ export const SourceDrawerBody: React.FC<{ source: SourceDocument }> = ({ source 
 /* ---------- 5. Privacy Audit Drawer ---------- */
 export const PrivacyAuditDrawerBody: React.FC<{ snapshot: RedactedStorySnapshot }> = ({ snapshot }) => (
   <div className="space-y-4">
-    <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-3">
-      <ShieldCheck className="h-5 w-5 text-emerald-700 shrink-0 mt-0.5" />
-      <div className="text-[13px] text-emerald-950">
+    <div className="rounded-2xl bg-good/15 border border-good/35 p-4 flex items-start gap-3">
+      <ShieldCheck className="h-5 w-5 text-good shrink-0 mt-0.5" />
+      <div className="text-[13px] text-foreground">
         <strong>{snapshot.strippedCount} sensitive items</strong> across{' '}
         <strong>{snapshot.stats.sourcesExcluded} locked files</strong> and tagged lines are physically omitted from the published Story JSON.
       </div>
     </div>
 
     {snapshot.strippedItems.length === 0 ? (
-      <p className="text-[13px] text-ink-muted text-center py-6">
-        No private items matched your active rules.
-      </p>
+      <p className="text-[13px] text-muted text-center py-6">No private items matched your active rules.</p>
     ) : (
       <div className="space-y-2.5">
         {snapshot.strippedItems.map((item) => (
-          <div key={item.id} className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3.5">
+          <div key={item.id} className="rounded-2xl border border-gold/30 bg-panel-2 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono mb-1.5">
-              <span className="text-amber-950 font-semibold">
+              <span className="text-foreground font-semibold">
                 {item.sourceName}:{item.lineStart}
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-amber-200/70 text-amber-950 font-bold">
-                {item.reason}
-              </span>
+              <span className="px-2 py-0.5 rounded-full bg-gold/20 text-gold font-bold">{item.reason}</span>
             </div>
-            <div className="text-[12px] font-mono text-ink-soft break-words bg-white/80 rounded-lg px-2.5 py-2 border border-amber-200/70">
+            <div className="text-[12px] font-mono text-muted break-words bg-ink-2 rounded-lg px-2.5 py-2 border border-line">
               {item.previewMasked}
             </div>
           </div>
@@ -428,11 +415,11 @@ export const PlanItemDrawerBody: React.FC<{
     <form onSubmit={submit} className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="block text-[12px] font-semibold mb-1">Quarter</label>
+          <label className="label-caps block mb-1.5">Quarter</label>
           <select
             value={quarter}
             onChange={(e) => setQuarter(e.target.value as any)}
-            className="w-full rounded-xl bg-white border border-stone-300 px-3 py-2 text-[13px]"
+            className="w-full min-h-[44px] rounded-xl bg-ink-2 border border-line-2 px-3 py-2 text-[13px] text-foreground"
           >
             {(['Q1', 'Q2', 'Q3', 'Q4'] as const).map((q) => (
               <option key={q} value={q}>
@@ -442,11 +429,11 @@ export const PlanItemDrawerBody: React.FC<{
           </select>
         </div>
         <div>
-          <label className="block text-[12px] font-semibold mb-1">Type</label>
+          <label className="label-caps block mb-1.5">Type</label>
           <select
             value={type}
             onChange={(e) => setType(e.target.value as any)}
-            className="w-full rounded-xl bg-white border border-stone-300 px-3 py-2 text-[13px]"
+            className="w-full min-h-[44px] rounded-xl bg-ink-2 border border-line-2 px-3 py-2 text-[13px] text-foreground"
           >
             <option value="keep">Keep doing</option>
             <option value="stop">Stop doing</option>
@@ -457,41 +444,41 @@ export const PlanItemDrawerBody: React.FC<{
       </div>
 
       <div>
-        <label className="block text-[12px] font-semibold mb-1">Commitment title</label>
+        <label className="label-caps block mb-1.5">Commitment Title</label>
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="No meetings before 11:00 AM on Tue/Thu"
-          className="w-full rounded-xl bg-white border border-stone-300 px-3 py-2 text-[13.5px] focus:border-terra focus:outline-none"
+          className="w-full min-h-[44px] rounded-xl bg-ink-2 border border-line-2 px-3 py-2 text-[13.5px] text-foreground focus:border-gold focus:outline-none"
           required
         />
       </div>
 
       <div>
-        <label className="block text-[12px] font-semibold mb-1">Evidence rationale</label>
+        <label className="label-caps block mb-1.5">Evidence Rationale</label>
         <textarea
           value={rationale}
           onChange={(e) => setRationale(e.target.value)}
           rows={2}
           placeholder="Why this matters based on your 2026 logs..."
-          className="w-full rounded-xl bg-white border border-stone-300 p-3 text-[13px] focus:border-terra focus:outline-none"
+          className="w-full rounded-xl bg-ink-2 border border-line-2 p-3 text-[13px] text-foreground focus:border-gold focus:outline-none"
         />
       </div>
 
       <div>
-        <label className="block text-[12px] font-semibold mb-1">Measurable target</label>
+        <label className="label-caps block mb-1.5">Measurable Target</label>
         <input
           value={metric}
           onChange={(e) => setMetric(e.target.value)}
           placeholder="≥ 80% of weeks honored"
-          className="w-full rounded-xl bg-white border border-stone-300 px-3 py-2 text-[13px] focus:border-terra focus:outline-none"
+          className="w-full min-h-[44px] rounded-xl bg-ink-2 border border-line-2 px-3 py-2 text-[13px] text-foreground focus:border-gold focus:outline-none"
         />
       </div>
 
       <div>
-        <div className="flex justify-between text-[12px] font-semibold mb-1">
-          <span>Realistic feasibility</span>
-          <span className="font-mono text-pattern">{feasibility}%</span>
+        <div className="flex justify-between mb-1.5">
+          <span className="label-caps">Realistic Feasibility</span>
+          <span className="font-mono text-[12px] font-bold text-good">{feasibility}%</span>
         </div>
         <input
           type="range"
@@ -499,16 +486,23 @@ export const PlanItemDrawerBody: React.FC<{
           max={100}
           value={feasibility}
           onChange={(e) => setFeasibility(Number(e.target.value))}
-          className="w-full accent-[#0F766E]"
+          className="w-full accent-[#10B981]"
         />
       </div>
 
       <div className="flex justify-end gap-2 pt-2">
-        <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl bg-stone-100 text-[13px] font-semibold">
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-[44px] px-4 py-2 rounded-xl bg-panel-2 border border-line text-[13px] font-semibold text-muted"
+        >
           Cancel
         </button>
-        <button type="submit" className="px-5 py-2 rounded-xl bg-ink hover:bg-terra text-paper text-[13px] font-semibold">
-          {item ? 'Update Commitment' : 'Add Commitment'}
+        <button
+          type="submit"
+          className="min-h-[44px] px-5 py-2 rounded-xl bg-gold hover:bg-gold-2 text-[#0B070D] text-[13px] font-extrabold"
+        >
+          {item ? 'Update Goal' : 'Add Goal'}
         </button>
       </div>
     </form>
@@ -524,20 +518,20 @@ export const QuickActionsDrawerBody: React.FC<{
   onAddGoal: () => void;
   onClose: () => void;
 }> = ({ onUpload, onAnalyze, onJump, onAskPreset, onAddGoal, onClose }) => (
-  <div className="space-y-3">
+  <div className="space-y-4">
     <div className="grid grid-cols-2 gap-2.5">
       <QuickCard
         icon={FolderPlus}
-        title="Upload / Paste File"
+        title="Upload File"
         desc="CSV, ICS, MD, TXT"
-        accent="bg-terra-soft text-terra-deep"
+        accent="bg-gold/15 text-gold border-gold/30"
         onClick={onUpload}
       />
       <QuickCard
         icon={RefreshCw}
-        title="Re-Run Analysis"
-        desc="Refresh citations"
-        accent="bg-pattern-soft text-pattern"
+        title="Re-Analyze"
+        desc="Run GenAI engine"
+        accent="bg-good/15 text-good border-good/30"
         onClick={() => {
           onAnalyze();
           onClose();
@@ -546,15 +540,15 @@ export const QuickActionsDrawerBody: React.FC<{
       <QuickCard
         icon={CalendarCheck2}
         title="Add 2027 Goal"
-        desc="Link to evidence"
-        accent="bg-turn-soft text-turn"
+        desc="Evidence-linked"
+        accent="bg-info/15 text-info border-info/30"
         onClick={onAddGoal}
       />
       <QuickCard
         icon={BookOpenCheck}
-        title="Open Safe Story"
+        title="Safe Story"
         desc="Private stripped"
-        accent="bg-emerald-50 text-emerald-700"
+        accent="bg-berry/15 text-rose border-berry/30"
         onClick={() => {
           onJump('story');
           onClose();
@@ -562,9 +556,9 @@ export const QuickActionsDrawerBody: React.FC<{
       />
     </div>
 
-    <div className="pt-2">
-      <div className="text-[11px] font-bold uppercase tracking-wider text-ink-muted mb-2 flex items-center gap-1.5">
-        <MessageSquareQuote className="h-3.5 w-3.5 text-terra" /> Quick Honest Questions
+    <div>
+      <div className="label-caps mb-2 flex items-center gap-1.5">
+        <MessageSquareQuote className="h-3.5 w-3.5 text-gold" /> Quick Honest Questions
       </div>
       <div className="space-y-1.5">
         {[
@@ -578,10 +572,10 @@ export const QuickActionsDrawerBody: React.FC<{
               onAskPreset(q);
               onClose();
             }}
-            className="w-full text-left px-3.5 py-2.5 rounded-xl bg-stone-50 hover:bg-terra-soft border border-stone-200 hover:border-terra/30 text-[13px] font-medium text-ink transition-colors flex items-center justify-between"
+            className="w-full min-h-[46px] text-left px-3.5 py-2.5 rounded-xl bg-panel-2 hover:bg-gold/15 border border-line hover:border-gold/40 text-[13px] font-semibold text-foreground transition-colors flex items-center justify-between gap-2"
           >
             <span>{q}</span>
-            <Sparkles className="h-3.5 w-3.5 text-terra shrink-0" />
+            <Sparkles className="h-4 w-4 text-gold shrink-0" />
           </button>
         ))}
       </div>
@@ -598,12 +592,12 @@ const QuickCard: React.FC<{
 }> = ({ icon: Icon, title, desc, accent, onClick }) => (
   <button
     onClick={onClick}
-    className="rounded-2xl bg-white border border-stone-200 hover:border-terra/50 p-3.5 text-left transition-all shadow-sm hover:-translate-y-0.5"
+    className="min-h-[96px] rounded-2xl bg-panel-2 border border-line hover:border-gold/50 p-3.5 text-left transition-all"
   >
-    <div className={`h-9 w-9 rounded-xl flex items-center justify-center mb-2 ${accent}`}>
+    <div className={`h-9 w-9 rounded-xl border flex items-center justify-center mb-2 ${accent}`}>
       <Icon className="h-4.5 w-4.5" />
     </div>
-    <div className="font-semibold text-[13.5px] text-ink">{title}</div>
-    <div className="text-[11.5px] text-ink-muted">{desc}</div>
+    <div className="font-bold text-[13.5px] text-foreground">{title}</div>
+    <div className="text-[11.5px] text-muted">{desc}</div>
   </button>
 );
