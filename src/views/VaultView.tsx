@@ -80,7 +80,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
               Every Claim Tied To Real Files
             </h2>
             <p className="text-[13.5px] text-muted mt-2 max-w-xl">
-              Upload journals, `.ics` calendars, expense CSVs, project logs, or retros. Wrap sensitive text in{' '}
+              Upload journals, <code className="px-1.5 py-0.5 rounded bg-panel-2 border border-line font-mono text-[12px] text-gold">.ics</code> calendars, expense CSVs, project logs, or retros. Wrap sensitive text in{' '}
               <code className="px-1.5 py-0.5 rounded bg-panel-2 border border-line font-mono text-[12px] text-gold">
                 [PRIVATE]
               </code>{' '}

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, PanInfo } from 'framer-motion';
 import {
+  ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -18,6 +19,8 @@ import {
   Share2,
   ShieldCheck,
   Smartphone,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { Citation, PrivacyRules, RedactedStorySnapshot, StorySlide, WorkspaceState } from '../types';
 import { buildRedactedStorySnapshot, generateStandaloneStoryHtml } from '../lib/privacy';
@@ -34,12 +37,47 @@ interface StoryViewProps {
   onCitationClick: (citation: Citation) => void;
 }
 
-const SLIDE_ACCENT: Record<string, { borderTop: string; borderLeft: string; text: string; bg: string; bar: string }> = {
-  terra: { borderTop: 'border-t-[#FFB020]', borderLeft: 'border-l-[#FFB020]', text: 'text-gold', bg: 'bg-gold/15 border-gold/30', bar: 'bg-gold' },
-  pattern: { borderTop: 'border-t-[#10B981]', borderLeft: 'border-l-[#10B981]', text: 'text-good', bg: 'bg-good/15 border-good/30', bar: 'bg-good' },
-  turn: { borderTop: 'border-t-[#3B82F6]', borderLeft: 'border-l-[#3B82F6]', text: 'text-info', bg: 'bg-info/15 border-info/30', bar: 'bg-info' },
-  blind: { borderTop: 'border-t-[#EF4444]', borderLeft: 'border-l-[#EF4444]', text: 'text-bad', bg: 'bg-bad/15 border-bad/30', bar: 'bg-bad' },
-  ink: { borderTop: 'border-t-[#C2185B]', borderLeft: 'border-l-[#C2185B]', text: 'text-rose', bg: 'bg-berry/15 border-berry/30', bar: 'bg-rose' },
+const SLIDE_ACCENT: Record<string, { borderTop: string; borderLeft: string; text: string; bg: string; bar: string; fullBg: string }> = {
+  terra: {
+    borderTop: 'border-t-[#FFB020]',
+    borderLeft: 'border-l-[#FFB020]',
+    text: 'text-gold',
+    bg: 'bg-gold/15 border-gold/30',
+    bar: 'bg-gold',
+    fullBg: 'linear-gradient(155deg, #2D1808 0%, #170E1A 52%, #0B070D 100%)',
+  },
+  pattern: {
+    borderTop: 'border-t-[#10B981]',
+    borderLeft: 'border-l-[#10B981]',
+    text: 'text-good',
+    bg: 'bg-good/15 border-good/30',
+    bar: 'bg-good',
+    fullBg: 'linear-gradient(155deg, #062920 0%, #0E1720 55%, #0B070D 100%)',
+  },
+  turn: {
+    borderTop: 'border-t-[#3B82F6]',
+    borderLeft: 'border-l-[#3B82F6]',
+    text: 'text-info',
+    bg: 'bg-info/15 border-info/30',
+    bar: 'bg-info',
+    fullBg: 'linear-gradient(155deg, #0C1E45 0%, #141024 55%, #0B070D 100%)',
+  },
+  blind: {
+    borderTop: 'border-t-[#EF4444]',
+    borderLeft: 'border-l-[#EF4444]',
+    text: 'text-bad',
+    bg: 'bg-bad/15 border-bad/30',
+    bar: 'bg-bad',
+    fullBg: 'linear-gradient(155deg, #3A0D18 0%, #1A0E1B 55%, #0B070D 100%)',
+  },
+  ink: {
+    borderTop: 'border-t-[#C2185B]',
+    borderLeft: 'border-l-[#C2185B]',
+    text: 'text-rose',
+    bg: 'bg-berry/15 border-berry/30',
+    bar: 'bg-rose',
+    fullBg: 'linear-gradient(155deg, #3A0A2A 0%, #17101B 55%, #0B070D 100%)',
+  },
 };
 
 export const StoryCardsGallery: React.FC<{
@@ -48,23 +86,60 @@ export const StoryCardsGallery: React.FC<{
   defaultMode?: StoryLayoutMode;
 }> = ({ slides, onCitationClick, defaultMode = 'grid' }) => {
   const [mode, setMode] = useState<StoryLayoutMode>(defaultMode);
+  const [lastDetailMode, setLastDetailMode] = useState<'grid' | 'list' | 'carousel'>(
+    defaultMode === 'swipe' ? 'grid' : defaultMode
+  );
+  const [fullscreen, setFullscreen] = useState<boolean>(defaultMode === 'swipe');
   const [activeIdx, setActiveIdx] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const [playing, setPlaying] = useState(true);
   const carouselRef = useRef<HTMLDivElement>(null);
 
   const safeIdx = Math.min(activeIdx, Math.max(0, slides.length - 1));
 
-  // Auto-advance timer in Story Swipe mode when Playing
+  // Lock body scroll & wire keyboard arrows/ESC while full-screen story is open
   useEffect(() => {
-    if (mode !== 'swipe' || !playing || slides.length <= 1) return;
+    if (!fullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFullscreen(false);
+        setMode(lastDetailMode);
+      } else if (e.key === 'ArrowRight') {
+        setDirection(1);
+        setActiveIdx((i) => Math.min(slides.length - 1, i + 1));
+      } else if (e.key === 'ArrowLeft') {
+        setDirection(-1);
+        setActiveIdx((i) => Math.max(0, i - 1));
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        setPlaying((p) => !p);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [fullscreen, lastDetailMode, slides.length]);
+
+  // Auto-advance timer in full-screen Story mode when Playing
+  useEffect(() => {
+    if (!fullscreen || !playing || slides.length <= 1) return;
     const t = window.setInterval(() => {
-      setActiveIdx((i) => (i + 1) % slides.length);
-    }, 4500);
+      setDirection(1);
+      setActiveIdx((i) => {
+        if (i >= slides.length - 1) return 0;
+        return i + 1;
+      });
+    }, 5000);
     return () => window.clearInterval(t);
-  }, [mode, playing, slides.length]);
+  }, [fullscreen, playing, slides.length]);
 
   const goTo = (next: number) => {
     const clamped = Math.max(0, Math.min(slides.length - 1, next));
+    setDirection(clamped >= safeIdx ? 1 : -1);
     setActiveIdx(clamped);
     if (mode === 'carousel' && carouselRef.current) {
       const child = carouselRef.current.children[clamped] as HTMLElement | undefined;
@@ -73,11 +148,26 @@ export const StoryCardsGallery: React.FC<{
   };
 
   const handleSwipeEnd = (_: any, info: PanInfo) => {
-    if (info.offset.x < -60 || info.velocity.x < -300) {
+    if (info.offset.x < -55 || info.velocity.x < -280) {
       if (safeIdx < slides.length - 1) goTo(safeIdx + 1);
-    } else if (info.offset.x > 60 || info.velocity.x > 300) {
+      else goTo(0);
+    } else if (info.offset.x > 55 || info.velocity.x > 280) {
       if (safeIdx > 0) goTo(safeIdx - 1);
     }
+  };
+
+  const openStoryFullscreen = (startAt = 0) => {
+    setActiveIdx(startAt);
+    setDirection(1);
+    setPlaying(true);
+    setMode('swipe');
+    setFullscreen(true);
+  };
+
+  const exitFullscreen = () => {
+    setFullscreen(false);
+    setPlaying(false);
+    setMode(lastDetailMode);
   };
 
   const modes: Array<{ key: StoryLayoutMode; label: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -133,8 +223,14 @@ export const StoryCardsGallery: React.FC<{
                 key={m.key}
                 type="button"
                 onClick={() => {
-                  setMode(m.key);
-                  setPlaying(false);
+                  if (m.key === 'swipe') {
+                    openStoryFullscreen(safeIdx);
+                  } else {
+                    setLastDetailMode(m.key);
+                    setMode(m.key);
+                    setFullscreen(false);
+                    setPlaying(false);
+                  }
                 }}
                 className={`min-h-[34px] px-3 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1.5 transition-all ${
                   active ? 'bg-gold text-[#0B070D]' : 'text-muted hover:text-foreground'
@@ -317,125 +413,208 @@ export const StoryCardsGallery: React.FC<{
         </div>
       )}
 
-      {/* MODE 4: STORY SWIPE (Instagram/WhatsApp Story Player with Tabs!) */}
-      {mode === 'swipe' && slides[safeIdx] && (() => {
-        const current = slides[safeIdx];
-        const accent = SLIDE_ACCENT[current.accent] || SLIDE_ACCENT.terra;
-        return (
-          <div className="max-w-md mx-auto space-y-3">
-            {/* Story Segmented Progress Tabs */}
-            <div className="flex items-center gap-1.5 px-1">
-              {slides.map((s, idx) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setActiveIdx(idx)}
-                  aria-label={`Story ${idx + 1}: ${s.kicker}`}
-                  className="flex-1 h-2 rounded-full bg-line overflow-hidden relative group"
-                >
-                  <motion.div
-                    initial={false}
-                    animate={{ width: idx <= safeIdx ? '100%' : '0%' }}
-                    transition={{ duration: idx === safeIdx && playing ? 4.5 : 0.25, ease: 'linear' }}
-                    className={`h-full rounded-full ${idx <= safeIdx ? accent.bar : ''}`}
-                  />
-                </button>
-              ))}
-            </div>
+      {/* MODE 4: INLINE PREVIEW TRIGGER + FULL-SCREEN INSTAGRAM-STYLE STORY OVERLAY */}
+      {mode === 'swipe' && !fullscreen && (
+        <div className="rounded-[26px] hero-surface border border-gold/40 p-8 text-center space-y-3 shadow-card">
+          <Sparkles className="h-7 w-7 text-gold mx-auto" />
+          <h3 className="font-display text-[20px] uppercase text-foreground">Story Mode Ready</h3>
+          <button
+            type="button"
+            onClick={() => openStoryFullscreen(safeIdx)}
+            className="min-h-[48px] px-6 rounded-full bg-gold hover:bg-gold-2 text-[#0B070D] font-extrabold text-[13.5px] inline-flex items-center gap-2"
+          >
+            <Play className="h-4 w-4" /> Open Full-Screen Story
+          </button>
+        </div>
+      )}
 
-            {/* Pill Story Tabs */}
-            <div className="flex gap-1.5 overflow-x-auto pb-1 no-print">
-              {slides.map((s, idx) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setActiveIdx(idx)}
-                  className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-bold border transition-all ${
-                    safeIdx === idx
-                      ? 'bg-leaf text-snow border-emerald-500'
-                      : 'bg-panel text-muted border-line hover:border-gold/40'
-                  }`}
-                >
-                  0{idx + 1} · {s.kicker.split('·')[0].trim()}
-                </button>
-              ))}
-            </div>
+      <AnimatePresence>
+        {fullscreen && slides[safeIdx] && (() => {
+          const current = slides[safeIdx];
+          const accent = SLIDE_ACCENT[current.accent] || SLIDE_ACCENT.terra;
+          return (
+            <motion.div
+              key="fullscreen-story"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.97 }}
+              transition={{ duration: 0.22 }}
+              style={{ background: accent.fullBg }}
+              className="fixed inset-0 z-[100] flex flex-col text-white no-print overflow-hidden select-none"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Full-Screen Story Viewer"
+            >
+              {/* Soft ambient glow */}
+              <div
+                className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-80 w-80 rounded-full opacity-30 blur-3xl"
+                style={{ background: current.accent === 'pattern' ? '#10B981' : current.accent === 'turn' ? '#3B82F6' : current.accent === 'blind' ? '#EF4444' : '#FFB020' }}
+              />
 
-            {/* Swipeable Story Card */}
-            <div className="relative overflow-hidden rounded-[32px]">
-              <AnimatePresence mode="wait">
-                <motion.article
-                  key={current.id}
-                  drag="x"
-                  dragConstraints={{ left: 0, right: 0 }}
-                  dragElastic={0.35}
-                  onDragEnd={handleSwipeEnd}
-                  initial={{ opacity: 0, x: 42, rotate: 1.5 }}
-                  animate={{ opacity: 1, x: 0, rotate: 0 }}
-                  exit={{ opacity: 0, x: -42, rotate: -1.5 }}
-                  transition={{ type: 'spring', stiffness: 310, damping: 28 }}
-                  className={`hero-surface min-h-[420px] rounded-[32px] border border-gold/35 border-t-[6px] ${accent.borderTop} p-6 sm:p-7 shadow-card flex flex-col justify-between select-none cursor-grab active:cursor-grabbing`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-4">
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-[0.12em] border ${accent.bg} ${accent.text}`}>
+              {/* Top Instagram Progress Bars + Header */}
+              <div className="relative z-20 w-full max-w-xl mx-auto px-4 pt-[calc(0.9rem+env(safe-area-inset-top,0px))] pb-2 space-y-3 shrink-0">
+                <div className="flex items-center gap-1.5">
+                  {slides.map((s, idx) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => goTo(idx)}
+                      aria-label={`Slide ${idx + 1}`}
+                      className="flex-1 h-1.5 rounded-full bg-white/25 overflow-hidden"
+                    >
+                      {idx < safeIdx ? (
+                        <div className="h-full w-full rounded-full bg-white" />
+                      ) : idx === safeIdx ? (
+                        <motion.div
+                          key={`${safeIdx}-${playing}`}
+                          initial={{ width: '0%' }}
+                          animate={{ width: playing ? '100%' : '55%' }}
+                          transition={{ duration: playing ? 5 : 0.2, ease: 'linear' }}
+                          className={`h-full rounded-full ${accent.bar}`}
+                        />
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="h-9 w-9 rounded-full bg-white/15 border border-white/25 flex items-center justify-center font-display text-[15px] shrink-0">
+                      T
+                    </div>
+                    <div className="min-w-0 leading-tight">
+                      <div className="text-[12.5px] font-bold truncate">Tracy · Year in Review</div>
+                      <div className="text-[10.5px] font-mono text-white/70">
+                        0{safeIdx + 1} / 0{slides.length} · {current.kicker}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setPlaying((p) => !p)}
+                      aria-label={playing ? 'Pause story' : 'Play story'}
+                      className="h-9 w-9 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center"
+                    >
+                      {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={exitFullscreen}
+                      aria-label="Close story"
+                      className="h-9 w-9 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center"
+                    >
+                      <X className="h-4.5 w-4.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Center Swipeable Story Stage */}
+              <div className="relative z-10 flex-1 w-full max-w-xl mx-auto px-4 flex items-center justify-center overflow-hidden">
+                {/* Tap left / right invisible zones like Instagram */}
+                <button
+                  type="button"
+                  aria-label="Previous story"
+                  onClick={() => goTo(safeIdx - 1)}
+                  className="absolute inset-y-0 left-0 w-[22%] z-20 cursor-pointer bg-transparent"
+                />
+                <button
+                  type="button"
+                  aria-label="Next story"
+                  onClick={() => goTo(safeIdx < slides.length - 1 ? safeIdx + 1 : 0)}
+                  className="absolute inset-y-0 right-0 w-[22%] z-20 cursor-pointer bg-transparent"
+                />
+
+                <AnimatePresence mode="wait" custom={direction}>
+                  <motion.article
+                    key={current.id}
+                    custom={direction}
+                    drag="x"
+                    dragConstraints={{ left: 0, right: 0 }}
+                    dragElastic={0.42}
+                    onDragEnd={handleSwipeEnd}
+                    initial={{ opacity: 0, x: direction * 90, rotate: direction * 3.5, scale: 0.94 }}
+                    animate={{ opacity: 1, x: 0, rotate: 0, scale: 1 }}
+                    exit={{ opacity: 0, x: direction * -90, rotate: direction * -3.5, scale: 0.94 }}
+                    transition={{ type: 'spring', stiffness: 290, damping: 26, mass: 0.85 }}
+                    className="relative z-10 w-full rounded-[32px] bg-white/[0.07] backdrop-blur-xl border border-white/20 p-6 sm:p-8 shadow-2xl flex flex-col justify-between min-h-[56vh] max-h-[68vh] overflow-y-auto cursor-grab active:cursor-grabbing"
+                  >
+                    <div>
+                      <span className={`inline-flex px-3 py-1 rounded-full text-[10.5px] font-extrabold uppercase tracking-[0.14em] border mb-5 ${accent.bg} ${accent.text}`}>
                         {current.kicker}
                       </span>
-                      <span className="font-mono text-[11px] text-dim">
-                        0{safeIdx + 1} / 0{slides.length}
-                      </span>
+                      <h2 className="font-display text-[24px] sm:text-[32px] uppercase leading-[1.08] tracking-tight text-white">
+                        {current.headline}
+                      </h2>
+                      <p className="mt-4 text-[15px] sm:text-[16px] text-white/85 leading-relaxed whitespace-pre-line">
+                        {current.body}
+                      </p>
                     </div>
 
-                    <h3 className="font-display text-[22px] sm:text-[26px] uppercase leading-[1.1] text-foreground">
-                      {current.headline}
-                    </h3>
-                    <p className="mt-4 text-[14.5px] text-muted leading-relaxed whitespace-pre-line">
-                      {current.body}
-                    </p>
-                  </div>
+                    <div className="mt-6 pt-5 border-t border-white/15 space-y-3">
+                      {current.stat && (
+                        <div className="inline-flex items-baseline gap-2.5 bg-black/30 border border-white/15 px-4 py-2.5 rounded-2xl">
+                          <span className={`font-display text-[24px] ${accent.text}`}>{current.stat}</span>
+                          <span className="text-[12.5px] text-white/75">{current.statLabel}</span>
+                        </div>
+                      )}
+                      {current.citations.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {current.citations.map((c) => (
+                            <span
+                              key={c.id}
+                              className="px-2.5 py-1 rounded-lg bg-black/30 border border-white/15 text-[11px] font-mono text-white/80"
+                            >
+                              {c.sourceName}:{c.lineStart}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {current.honestCaveat && (
+                        <p className="text-[12px] text-white/60 italic">Note: {current.honestCaveat}</p>
+                      )}
+                    </div>
+                  </motion.article>
+                </AnimatePresence>
+              </div>
 
-                  {renderCardMeta(current, accent)}
-                </motion.article>
-              </AnimatePresence>
-            </div>
+              {/* Bottom Bar: Prev | Back to View Details | Next */}
+              <div className="relative z-20 w-full max-w-xl mx-auto px-4 pt-3 pb-[calc(1.1rem+env(safe-area-inset-bottom,0px))] space-y-2.5 shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => goTo(safeIdx - 1)}
+                    disabled={safeIdx === 0}
+                    className="h-11 px-3.5 rounded-full bg-white/12 hover:bg-white/22 disabled:opacity-30 border border-white/20 text-[12.5px] font-bold inline-flex items-center gap-1"
+                  >
+                    <ChevronLeft className="h-4 w-4" /> Prev
+                  </button>
 
-            {/* Controls: Prev / Play-Pause / Next */}
-            <div className="flex items-center justify-between gap-2 px-1">
-              <button
-                type="button"
-                onClick={() => goTo(safeIdx - 1)}
-                disabled={safeIdx === 0}
-                className="min-h-[42px] px-4 rounded-xl bg-panel border border-line hover:border-gold disabled:opacity-35 text-[12.5px] font-bold inline-flex items-center gap-1"
-              >
-                <ChevronLeft className="h-4 w-4" /> Prev
-              </button>
-              <button
-                type="button"
-                onClick={() => setPlaying((p) => !p)}
-                className={`min-h-[42px] px-4 rounded-xl text-[12.5px] font-extrabold inline-flex items-center gap-1.5 border ${
-                  playing
-                    ? 'bg-leaf text-snow border-emerald-500'
-                    : 'bg-panel-2 border-line-2 text-gold'
-                }`}
-              >
-                {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                {playing ? 'Pause' : 'Auto-Play'}
-              </button>
-              <button
-                type="button"
-                onClick={() => goTo(safeIdx + 1)}
-                disabled={safeIdx === slides.length - 1}
-                className="min-h-[42px] px-4 rounded-xl bg-gold hover:bg-gold-2 disabled:opacity-35 text-[#0B070D] text-[12.5px] font-extrabold inline-flex items-center gap-1"
-              >
-                Next <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="text-center text-[11px] font-mono text-dim">
-              Swipe left/right on card or tap story tabs above
-            </p>
-          </div>
-        );
-      })()}
+                  <button
+                    type="button"
+                    onClick={exitFullscreen}
+                    className="h-11 px-5 rounded-full bg-white text-[#0B070D] hover:bg-gold transition-colors text-[12.5px] font-extrabold inline-flex items-center gap-1.5 shadow-lg"
+                  >
+                    <ArrowLeft className="h-4 w-4" /> Back to View Details
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => goTo(safeIdx < slides.length - 1 ? safeIdx + 1 : 0)}
+                    className="h-11 px-3.5 rounded-full bg-gold hover:bg-gold-2 text-[#0B070D] text-[12.5px] font-extrabold inline-flex items-center gap-1"
+                  >
+                    Next <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+                <p className="text-center text-[10.5px] font-mono text-white/50">
+                  Swipe left/right or tap edges · Space to pause · Esc to exit
+                </p>
+              </div>
+            </motion.div>
+          );
+        })()}
+      </AnimatePresence>
     </div>
   );
 };
