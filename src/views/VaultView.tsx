@@ -20,6 +20,7 @@ import { SourceDocument, WorkspaceState } from '../types';
 interface VaultViewProps {
   workspace: WorkspaceState;
   analyzing: boolean;
+  defaultFilter?: 'all' | 'public' | 'private';
   onOpenUpload: () => void;
   onOpenSource: (source: SourceDocument) => void;
   onTogglePrivate: (sourceId: string) => void;
@@ -43,6 +44,7 @@ const KIND_META: Record<
 export const VaultView: React.FC<VaultViewProps> = ({
   workspace,
   analyzing,
+  defaultFilter = 'all',
   onOpenUpload,
   onOpenSource,
   onTogglePrivate,
@@ -50,7 +52,11 @@ export const VaultView: React.FC<VaultViewProps> = ({
   onAnalyze,
   onSwitchPack,
 }) => {
-  const [filter, setFilter] = useState<'all' | 'public' | 'private'>('all');
+  const [filter, setFilter] = useState<'all' | 'public' | 'private'>(defaultFilter);
+
+  React.useEffect(() => {
+    setFilter(defaultFilter);
+  }, [defaultFilter]);
 
   const filtered = workspace.sources.filter((s) => {
     if (filter === 'private') return s.isPrivate || s.privateLineCount > 0;

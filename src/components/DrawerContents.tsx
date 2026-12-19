@@ -1,12 +1,20 @@
 import React, { useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Download,
   FileUp,
+  FolderArchive,
+  Languages,
   Lock,
+  LogOut,
   MessageSquareQuote,
+  Mic,
+  Moon,
   RefreshCw,
+  Shield,
   ShieldCheck,
   Sparkles,
+  Sun,
   Undo2,
   XCircle,
   BookOpenCheck,
@@ -16,12 +24,15 @@ import {
 import {
   Citation,
   Insight,
+  LangCode,
   PlanItem,
   PushbackStatus,
   RedactedStorySnapshot,
   SourceDocument,
   TabKey,
 } from '../types';
+import { LANG_META } from '../lib/i18n';
+import { ThemeMode } from '../lib/theme';
 import { detectSourceKind } from '../lib/api';
 
 /* ---------- 1. Citation Evidence Drawer ---------- */
@@ -599,5 +610,223 @@ const QuickCard: React.FC<{
     </div>
     <div className="font-bold text-[13.5px] text-foreground">{title}</div>
     <div className="text-[11.5px] text-muted">{desc}</div>
+  </button>
+);
+
+/* ---------- 8. Language / Realtime Translation Drawer ---------- */
+export const LanguageDrawerBody: React.FC<{
+  lang: LangCode;
+  onSelect: (lang: LangCode) => void;
+  onClose: () => void;
+}> = ({ lang, onSelect, onClose }) => {
+  const options: Array<{ code: LangCode; title: string; subtitle: string; sample: string }> = [
+    {
+      code: 'en',
+      title: 'English (EN)',
+      subtitle: 'Speech locale en-IN · Clear concise reflections',
+      sample: '"Which months drained me most, and why?"',
+    },
+    {
+      code: 'hinglish',
+      title: 'Hinglish (Hi-En)',
+      subtitle: 'Natural Hindi in English script · Voice & chat',
+      sample: '"Is mahine kya hua? Expenses file kholo"',
+    },
+    {
+      code: 'hi',
+      title: 'हिन्दी (Hindi)',
+      subtitle: 'Speech locale hi-IN · सरल देवनागरी हिन्दी',
+      sample: '"इस महीने क्या हुआ? खर्च फ़ाइल खोलो"',
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      {options.map((o) => {
+        const active = lang === o.code;
+        return (
+          <button
+            key={o.code}
+            type="button"
+            onClick={() => {
+              onSelect(o.code);
+              onClose();
+            }}
+            className={`w-full rounded-2xl border p-4 text-left transition-all flex items-start justify-between gap-3 ${
+              active
+                ? 'bg-leaf/25 border-emerald-500 shadow-sm'
+                : 'bg-panel-2 border-line hover:border-gold/50'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Languages className={`h-4 w-4 shrink-0 ${active ? 'text-good' : 'text-gold'}`} />
+                <span className="font-display text-[15px] text-foreground">{o.title}</span>
+              </div>
+              <div className="text-[12px] text-muted mt-1">{o.subtitle}</div>
+              <div className="text-[11.5px] font-mono text-gold mt-2">{o.sample}</div>
+            </div>
+            <span
+              className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase shrink-0 ${
+                active ? 'bg-good text-[#0B070D]' : 'bg-ink-2 text-dim border border-line'
+              }`}
+            >
+              {active ? 'Active' : 'Use'}
+            </span>
+          </button>
+        );
+      })}
+      <p className="text-[11.5px] text-dim text-center pt-1">
+        Current mic locale: <span className="font-mono text-muted">{LANG_META[lang].speechCode}</span>
+      </p>
+    </div>
+  );
+};
+
+/* ---------- 9. More Drawer (Everything not on main bottom bar) ---------- */
+export const MoreDrawerBody: React.FC<{
+  lang: LangCode;
+  theme: ThemeMode;
+  thinCount: number;
+  sourceCount: number;
+  canInstall: boolean;
+  onJump: (tab: TabKey) => void;
+  onOpenVaultAll: () => void;
+  onOpenVoice: () => void;
+  onOpenLanguage: () => void;
+  onToggleTheme: () => void;
+  onOpenAdmin: () => void;
+  onInstall: () => void;
+  onLogout: () => void;
+  onClose: () => void;
+}> = ({
+  lang,
+  theme,
+  thinCount,
+  sourceCount,
+  canInstall,
+  onJump,
+  onOpenVaultAll,
+  onOpenVoice,
+  onOpenLanguage,
+  onToggleTheme,
+  onOpenAdmin,
+  onInstall,
+  onLogout,
+  onClose,
+}) => (
+  <div className="space-y-4">
+    <div className="grid grid-cols-2 gap-2.5">
+      <QuickCard
+        icon={Sparkles}
+        title="Reflect"
+        desc={thinCount > 0 ? `${thinCount} thin-data flags` : 'Patterns & charts'}
+        accent="bg-gold/15 text-gold border-gold/30"
+        onClick={() => {
+          onJump('reflect');
+          onClose();
+        }}
+      />
+      <QuickCard
+        icon={FolderArchive}
+        title="All Files (Vault)"
+        desc={`${sourceCount} indexed sources`}
+        accent="bg-info/15 text-info border-info/30"
+        onClick={() => {
+          onOpenVaultAll();
+          onClose();
+        }}
+      />
+      <QuickCard
+        icon={CalendarCheck2}
+        title="2027 Plan"
+        desc="Q1–Q4 roadmap"
+        accent="bg-good/15 text-good border-good/30"
+        onClick={() => {
+          onJump('plan');
+          onClose();
+        }}
+      />
+      <QuickCard
+        icon={Mic}
+        title="Ask by Voice"
+        desc="Open Voice Studio"
+        accent="bg-berry/15 text-rose border-berry/30"
+        onClick={onOpenVoice}
+      />
+    </div>
+
+    <div className="rounded-2xl bg-panel-2 border border-line divide-y divide-line overflow-hidden">
+      <MoreRow
+        icon={Languages}
+        label="Language / Realtime Translation"
+        right={LANG_META[lang].native}
+        onClick={onOpenLanguage}
+      />
+      <MoreRow
+        icon={theme === 'night' ? Sun : Moon}
+        label={theme === 'night' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+        right={theme === 'night' ? 'Night' : 'Day'}
+        onClick={() => {
+          onToggleTheme();
+          onClose();
+        }}
+      />
+      <MoreRow
+        icon={Shield}
+        label="Admin Portal (/admin)"
+        right="Manage"
+        onClick={() => {
+          onOpenAdmin();
+          onClose();
+        }}
+      />
+      {canInstall && (
+        <MoreRow
+          icon={Download}
+          label="Download & Install App"
+          right="PWA"
+          onClick={() => {
+            onClose();
+            onInstall();
+          }}
+        />
+      )}
+      <MoreRow
+        icon={LogOut}
+        label="Sign Out"
+        danger
+        onClick={() => {
+          onClose();
+          onLogout();
+        }}
+      />
+    </div>
+  </div>
+);
+
+const MoreRow: React.FC<{
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  right?: string;
+  danger?: boolean;
+  onClick: () => void;
+}> = ({ icon: Icon, label, right, danger, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors hover:bg-line/50 ${
+      danger ? 'text-bad' : 'text-foreground'
+    }`}
+  >
+    <span className="inline-flex items-center gap-3 text-[13.5px] font-semibold">
+      <Icon className={`h-4 w-4 shrink-0 ${danger ? 'text-bad' : 'text-gold'}`} />
+      {label}
+    </span>
+    {right && (
+      <span className="px-2 py-0.5 rounded-full bg-ink-2 border border-line text-[10.5px] font-mono text-muted">
+        {right}
+      </span>
+    )}
   </button>
 );

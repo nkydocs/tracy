@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
+  Languages,
   LogOut,
   Mic,
   Moon,
@@ -37,6 +38,8 @@ import { SwingingDrawer } from './components/SwingingDrawer';
 import { VoiceDrawerBody } from './components/VoiceDrawer';
 import {
   CitationDrawerBody,
+  LanguageDrawerBody,
+  MoreDrawerBody,
   PlanItemDrawerBody,
   PrivacyAuditDrawerBody,
   PushbackDrawerBody,
@@ -68,6 +71,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
 
   const [tab, setTab] = useState<TabKey>('reflect');
+  const [vaultFilter, setVaultFilter] = useState<'all' | 'public' | 'private'>('all');
   const [workspace, setWorkspace] = useState<WorkspaceState>(() => createMayaPack());
   const [meta, setMeta] = useState<AnalysisMeta>({
     engine: 'local',
@@ -470,29 +474,19 @@ export default function App() {
             </div>
           </button>
 
-          <div className="flex items-center gap-1 sm:gap-1.5">
-            {/* Top Navbar Language Switcher (English / Hinglish / हिन्दी) */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Clean Translate Drawer Trigger (no crowded inline pills!) */}
             {appSettings.showLangSwitcher && (
-              <div
-                className="flex items-center p-0.5 rounded-full bg-panel-2 border border-line"
-                role="group"
-                aria-label="Language switcher"
+              <button
+                type="button"
+                onClick={() => setDrawer({ type: 'language' })}
+                title="Change Language / Realtime Translation"
+                aria-label="Translate / Language"
+                className="min-h-[38px] px-3 rounded-full bg-panel-2 border border-line hover:border-gold text-foreground text-[11.5px] font-bold inline-flex items-center gap-1.5 transition-colors shrink-0"
               >
-                {(['en', 'hinglish', 'hi'] as LangCode[]).map((code) => (
-                  <button
-                    key={code}
-                    type="button"
-                    onClick={() => setLang(code)}
-                    title={LANG_META[code].label}
-                    className={`min-h-[30px] px-2 sm:px-2.5 rounded-full text-[10.5px] font-extrabold transition-all ${
-                      lang === code ? 'bg-leaf text-snow' : 'text-muted hover:text-foreground'
-                    }`}
-                  >
-                    <span className="hidden sm:inline">{LANG_META[code].native}</span>
-                    <span className="sm:hidden">{LANG_META[code].short}</span>
-                  </button>
-                ))}
-              </div>
+                <Languages className="h-4 w-4 text-gold shrink-0" />
+                <span>{LANG_META[lang].short}</span>
+              </button>
             )}
 
             {appSettings.enableVoice && (
@@ -500,21 +494,34 @@ export default function App() {
                 whileTap={{ scale: 0.93 }}
                 onClick={() => setDrawer({ type: 'voice', autoStart: true })}
                 title={UI_LABELS[lang].askByVoice}
-                className="min-h-[36px] px-2.5 sm:px-3 rounded-full text-[11px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 bg-gold hover:bg-gold-2 text-[#0B070D] shadow-sm transition-colors"
+                aria-label={UI_LABELS[lang].askByVoice}
+                className="min-h-[38px] px-3 sm:px-3.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 bg-gold hover:bg-gold-2 text-[#0B070D] shadow-sm transition-colors shrink-0"
               >
                 <span className="relative flex h-2 w-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#0B070D] opacity-45" />
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0B070D]" />
                 </span>
                 <Mic className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden lg:inline">{UI_LABELS[lang].askByVoice}</span>
+                <span className="hidden md:inline">{UI_LABELS[lang].askByVoice}</span>
               </motion.button>
+            )}
+
+            {appSettings.showInstallPrompt && !pwa.isInstalled && (
+              <button
+                onClick={handleInstallClick}
+                title={UI_LABELS[lang].downloadInstall}
+                aria-label={UI_LABELS[lang].downloadInstall}
+                className="min-h-[38px] px-2.5 sm:px-3 rounded-full text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 bg-leaf hover:bg-emerald-600 text-snow shadow-sm transition-colors shrink-0"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">{UI_LABELS[lang].installApp}</span>
+              </button>
             )}
 
             {appSettings.showEngineBadge && (
               <button
                 onClick={() => navigate('/admin')}
-                className={`min-h-[36px] px-2.5 sm:px-3 rounded-full text-[10.5px] font-bold uppercase tracking-wider hidden sm:inline-flex items-center gap-1.5 border transition-colors ${
+                className={`min-h-[38px] px-3 rounded-full text-[10.5px] font-bold uppercase tracking-wider hidden lg:inline-flex items-center gap-1.5 border transition-colors ${
                   meta.geminiConfigured
                     ? 'bg-good/15 border-good/35 text-good'
                     : 'bg-panel-2 border-line text-gold hover:border-gold/50'
@@ -525,23 +532,11 @@ export default function App() {
               </button>
             )}
 
-            {appSettings.showInstallPrompt && !pwa.isInstalled && (
-              <button
-                onClick={handleInstallClick}
-                title={UI_LABELS[lang].downloadInstall}
-                aria-label={UI_LABELS[lang].downloadInstall}
-                className="min-h-[36px] px-2.5 sm:px-3 rounded-full text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 bg-leaf hover:bg-emerald-600 text-snow shadow-sm transition-colors shrink-0"
-              >
-                <Download className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden lg:inline">{UI_LABELS[lang].installApp}</span>
-              </button>
-            )}
-
             {appSettings.showThemeToggle && (
               <button
                 onClick={toggleTheme}
                 aria-label="Toggle Day/Night"
-                className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-gold text-muted hover:text-gold flex items-center justify-center transition-colors shrink-0"
+                className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-gold text-muted hover:text-gold hidden sm:flex items-center justify-center transition-colors shrink-0"
               >
                 {theme === 'night' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </button>
@@ -552,7 +547,7 @@ export default function App() {
                 onClick={() => navigate('/admin')}
                 aria-label="Admin Portal"
                 title="/admin Portal"
-                className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-berry text-muted hover:text-rose flex items-center justify-center transition-colors shrink-0"
+                className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-berry text-muted hover:text-rose hidden sm:flex items-center justify-center transition-colors shrink-0"
               >
                 <Shield className="h-4 w-4" />
               </button>
@@ -562,7 +557,7 @@ export default function App() {
               onClick={handleLogout}
               aria-label="Sign out"
               title={`Sign out (${user.username})`}
-              className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-bad text-muted hover:text-bad flex items-center justify-center transition-colors shrink-0"
+              className="h-9 w-9 rounded-full bg-panel-2 border border-line hover:border-bad text-muted hover:text-bad hidden md:flex items-center justify-center transition-colors shrink-0"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -584,6 +579,7 @@ export default function App() {
               <VaultView
                 workspace={workspace}
                 analyzing={analyzing}
+                defaultFilter={vaultFilter}
                 onOpenUpload={() => setDrawer({ type: 'upload' })}
                 onOpenSource={(source) => setDrawer({ type: 'source', source })}
                 onTogglePrivate={handleTogglePrivate}
@@ -650,10 +646,17 @@ export default function App() {
         lang={lang}
         showQuickFab={appSettings.showQuickFab}
         showBadges={appSettings.showBottomBadges}
-        onChange={setTab}
-        onQuickAction={() => setDrawer({ type: 'quick_actions' })}
-        sourceCount={workspace.sources.length}
+        privateCount={workspace.sources.filter((s) => s.isPrivate || s.privateLineCount > 0).length}
         thinCount={workspace.thinFlags.length}
+        moreActive={drawer.type === 'more'}
+        onOpenPrivate={() => {
+          setVaultFilter('private');
+          setTab('vault');
+        }}
+        onOpenStory={() => setTab('story')}
+        onQuickAction={() => setDrawer({ type: 'quick_actions' })}
+        onOpenAsk={() => setTab('ask')}
+        onOpenMore={() => setDrawer({ type: 'more' })}
       />
 
       <SwingingDrawer
@@ -698,6 +701,37 @@ export default function App() {
             autoSend={appSettings.autoSendVoice}
             autoStart={drawer.autoStart}
             onSubmit={(text, voiceLang) => handleAsk(text, voiceLang, true)}
+            onClose={() => setDrawer({ type: 'closed' })}
+          />
+        )}
+        {drawer.type === 'language' && (
+          <LanguageDrawerBody
+            lang={lang}
+            onSelect={(next) => {
+              setLang(next);
+              showToast(`Language: ${LANG_META[next].label}`);
+            }}
+            onClose={() => setDrawer({ type: 'closed' })}
+          />
+        )}
+        {drawer.type === 'more' && (
+          <MoreDrawerBody
+            lang={lang}
+            theme={theme}
+            thinCount={workspace.thinFlags.length}
+            sourceCount={workspace.sources.length}
+            canInstall={appSettings.showInstallPrompt && !pwa.isInstalled}
+            onJump={(t) => setTab(t)}
+            onOpenVaultAll={() => {
+              setVaultFilter('all');
+              setTab('vault');
+            }}
+            onOpenVoice={() => setDrawer({ type: 'voice', autoStart: true })}
+            onOpenLanguage={() => setDrawer({ type: 'language' })}
+            onToggleTheme={toggleTheme}
+            onOpenAdmin={() => navigate('/admin')}
+            onInstall={handleInstallClick}
+            onLogout={handleLogout}
             onClose={() => setDrawer({ type: 'closed' })}
           />
         )}
@@ -837,6 +871,20 @@ function getDrawerMeta(drawer: DrawerMode, lang: LangCode = 'en'): {
         title: lbl.voiceTitle,
         subtitle: lbl.voiceSub,
         accent: 'terra',
+      };
+    case 'language':
+      return {
+        kicker: lbl.langKicker,
+        title: lbl.langTitle,
+        subtitle: lbl.langSub,
+        accent: 'pattern',
+      };
+    case 'more':
+      return {
+        kicker: lbl.moreKicker,
+        title: lbl.moreTitle,
+        subtitle: lbl.moreSub,
+        accent: 'ink',
       };
     case 'quick_actions':
       return {

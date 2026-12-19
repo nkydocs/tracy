@@ -212,4 +212,6 @@ export type DrawerMode =
   | { type: 'privacy'; snapshot: RedactedStorySnapshot }
   | { type: 'plan_item'; item?: PlanItem; defaultQuarter?: 'Q1' | 'Q2' | 'Q3' | 'Q4' }
   | { type: 'voice'; autoStart?: boolean }
+  | { type: 'language' }
+  | { type: 'more' }
   | { type: 'quick_actions' };
