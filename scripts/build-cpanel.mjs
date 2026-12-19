@@ -47,16 +47,26 @@ fs.writeFileSync(path.join(STAGE, 'includes', '.htaccess'), "Require all denied\
 // Guide
 fs.copyFileSync(path.join(ROOT, 'DEPLOY_CPANEL.md'), path.join(STAGE, 'DEPLOY_CPANEL.md'));
 
-// Zip
+// Create POSIX-compatible ZIP with forward-slash paths (safe for Linux cPanel unzip!)
 if (fs.existsSync(ZIP_PATH)) fs.unlinkSync(ZIP_PATH);
 if (process.platform === 'win32') {
-  execSync(
-    `powershell -NoProfile -Command "Compress-Archive -Path '${STAGE}\\*' -DestinationPath '${ZIP_PATH}' -Force"`,
-    { stdio: 'inherit' }
-  );
+  const psScript = `
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$stage = '${STAGE.replace(/'/g, "''")}'
+$zipPath = '${ZIP_PATH.replace(/'/g, "''")}'
+$zip = [System.IO.Compression.ZipFile]::Open($zipPath, 'Create')
+Get-ChildItem -Path $stage -Recurse -File -Force | ForEach-Object {
+  $rel = $_.FullName.Substring($stage.Length + 1).Replace('\\', '/')
+  [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+}
+$zip.Dispose()
+`;
+  const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+  execSync(`powershell -NoProfile -EncodedCommand ${encoded}`, { stdio: 'inherit' });
 } else {
   execSync(`cd "${STAGE}" && zip -r "${ZIP_PATH}" .`, { stdio: 'inherit' });
 }
 
 const sizeKb = Math.round(fs.statSync(ZIP_PATH).size / 1024);
-console.log(`\n✅ Created Collecto-stack cPanel bundle: ${ZIP_PATH} (${sizeKb} KB)`);
+console.log(`\n✅ Created Linux/cPanel-safe zip bundle: ${ZIP_PATH} (${sizeKb} KB)`);
