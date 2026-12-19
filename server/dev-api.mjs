@@ -152,6 +152,7 @@ function defaultAppSettings() {
     showQuickFab: true,
     showBottomBadges: true,
     showInstallPrompt: true,
+    showStoryFileShare: true,
     speechLocale: 'en-IN',
     currency: '₹',
   };

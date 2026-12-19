@@ -11,19 +11,23 @@ import {
   ExternalLink,
   Eye,
   GalleryHorizontal,
+  Globe,
   LayoutGrid,
   List,
   Lock,
+  Mail,
+  MessageCircle,
   Pause,
   Play,
   Printer,
+  Send,
   Share2,
   ShieldCheck,
   Smartphone,
   Sparkles,
   X,
 } from 'lucide-react';
-import { Citation, PrivacyRules, RedactedStorySnapshot, StorySlide, WorkspaceState } from '../types';
+import { Citation, PrivacyRules, RedactedStorySnapshot, SourceDocument, StorySlide, WorkspaceState } from '../types';
 import { buildRedactedStorySnapshot, generateStandaloneStoryHtml } from '../lib/privacy';
 import { CitationChip } from '../components/CitationChip';
 
@@ -32,9 +36,11 @@ export type StoryLayoutMode = 'grid' | 'list' | 'carousel' | 'swipe';
 interface StoryViewProps {
   workspace: WorkspaceState;
   publishing: boolean;
+  showStoryFileShare?: boolean;
   onUpdatePrivacy: (rules: PrivacyRules) => void;
   onOpenPrivacyAudit: (snapshot: RedactedStorySnapshot) => void;
   onPublishShare: (snapshot: RedactedStorySnapshot) => void;
+  onToggleFileShare?: (source: SourceDocument) => void;
   onCitationClick: (citation: Citation) => void;
 }
 
@@ -100,9 +106,11 @@ const MONTHS = [
 export const StoryCardsGallery: React.FC<{
   slides: StorySlide[];
   workspace?: WorkspaceState;
+  showFileShare?: boolean;
+  onToggleFileShare?: (source: SourceDocument) => void;
   onCitationClick?: (citation: Citation) => void;
   defaultMode?: StoryLayoutMode;
-}> = ({ slides, workspace, onCitationClick, defaultMode = 'swipe' }) => {
+}> = ({ slides, workspace, showFileShare = true, onToggleFileShare, onCitationClick, defaultMode = 'swipe' }) => {
   const [mode, setMode] = useState<StoryLayoutMode>(defaultMode);
   const [lastDetailMode, setLastDetailMode] = useState<'grid' | 'list' | 'carousel'>(
     defaultMode === 'swipe' ? 'grid' : defaultMode
@@ -113,7 +121,32 @@ export const StoryCardsGallery: React.FC<{
   const [playing, setPlaying] = useState(true);
   const [monthFilter, setMonthFilter] = useState<string>('all');
   const [dateFilter, setDateFilter] = useState<string>('');
+  const [copiedFileId, setCopiedFileId] = useState<string | null>(null);
+  const [expandedShareId, setExpandedShareId] = useState<string | null>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
+
+  const uniqueFilesFor = (slide: StorySlide): SourceDocument[] => {
+    if (!workspace) return [];
+    const seen = new Set<string>();
+    const out: SourceDocument[] = [];
+    for (const c of slide.citations) {
+      if (seen.has(c.sourceId)) continue;
+      const src = workspace.sources.find((s) => s.id === c.sourceId);
+      if (src) {
+        seen.add(src.id);
+        out.push(src);
+      }
+    }
+    return out;
+  };
+
+  const shareViaNative = (url: string, title: string) => {
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      navigator.share({ title, text: `Check out ${title} (shared via Tracy)`, url }).catch(() => {});
+    } else {
+      navigator.clipboard?.writeText(url);
+    }
+  };
 
   // Build filtered slides when a specific month or exact date is chosen inside Story Mode
   const filteredSlides = useMemo<StorySlide[]>(() => {
@@ -732,6 +765,110 @@ export const StoryCardsGallery: React.FC<{
                       {current.honestCaveat && (
                         <p className="text-[12px] text-white/60 italic">Note: {current.honestCaveat}</p>
                       )}
+
+                      {/* Per-file Public Share Enable/Disable + Multi-Medium Share Links inside Story Mode */}
+                      {showFileShare && onToggleFileShare && uniqueFilesFor(current).length > 0 && (
+                        <div
+                          className="pt-3 border-t border-white/15 space-y-2"
+                          onPointerDown={(e) => e.stopPropagation()}
+                        >
+                          <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/60">
+                            Share Cited Files
+                          </div>
+                          {uniqueFilesFor(current).map((src) => {
+                            const isOn = Boolean(src.publicShare?.enabled && src.publicShare?.url);
+                            const shareUrl = src.publicShare?.url || '';
+                            const shareMsg = encodeURIComponent(`Check out ${src.name} (public-safe via Tracy): ${shareUrl}`);
+                            const expanded = expandedShareId === src.id || isOn;
+                            return (
+                              <div key={src.id} className="rounded-2xl bg-black/35 border border-white/15 p-2.5 space-y-2">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11.5px] font-mono text-white/90 truncate">{src.name}</span>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onToggleFileShare(src);
+                                        setExpandedShareId(src.id);
+                                      }}
+                                      className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase inline-flex items-center gap-1 border transition-colors ${
+                                        isOn
+                                          ? 'bg-emerald-500 text-[#0B070D] border-emerald-400'
+                                          : 'bg-white/15 text-white border-white/25 hover:bg-gold hover:text-[#0B070D]'
+                                      }`}
+                                    >
+                                      {isOn ? <Globe className="h-3 w-3" /> : <Share2 className="h-3 w-3" />}
+                                      {isOn ? 'Public ON' : 'Enable Share'}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {isOn && expanded && (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        navigator.clipboard?.writeText(shareUrl);
+                                        setCopiedFileId(src.id);
+                                        setTimeout(() => setCopiedFileId((x) => (x === src.id ? null : x)), 1500);
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[10.5px] font-bold inline-flex items-center gap-1"
+                                    >
+                                      {copiedFileId === src.id ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}
+                                      {copiedFileId === src.id ? 'Copied' : 'Copy'}
+                                    </button>
+                                    <a
+                                      href={`https://wa.me/?text=${shareMsg}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-[10.5px] font-bold inline-flex items-center gap-1"
+                                    >
+                                      <MessageCircle className="h-3 w-3" /> WhatsApp
+                                    </a>
+                                    <a
+                                      href={`https://twitter.com/intent/tweet?text=${shareMsg}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[10.5px] font-bold"
+                                    >
+                                      X / Post
+                                    </a>
+                                    <a
+                                      href={`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(src.name)}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="px-2.5 py-1 rounded-lg bg-sky-600/80 hover:bg-sky-500 text-[10.5px] font-bold inline-flex items-center gap-1"
+                                    >
+                                      <Send className="h-3 w-3" /> Telegram
+                                    </a>
+                                    <a
+                                      href={`mailto:?subject=${encodeURIComponent(`Shared file: ${src.name}`)}&body=${shareMsg}`}
+                                      className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[10.5px] font-bold inline-flex items-center gap-1"
+                                    >
+                                      <Mail className="h-3 w-3" /> Email
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={() => shareViaNative(shareUrl, src.name)}
+                                      className="px-2.5 py-1 rounded-lg bg-gold text-[#0B070D] text-[10.5px] font-extrabold inline-flex items-center gap-1"
+                                    >
+                                      <Share2 className="h-3 w-3" /> More
+                                    </button>
+                                    <a
+                                      href={shareUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[10.5px] font-bold inline-flex items-center gap-1"
+                                    >
+                                      Open <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </motion.article>
                 </AnimatePresence>
@@ -782,9 +919,11 @@ export const StoryCardsGallery: React.FC<{
 export const StoryView: React.FC<StoryViewProps> = ({
   workspace,
   publishing,
+  showStoryFileShare = true,
   onUpdatePrivacy,
   onOpenPrivacyAudit,
   onPublishShare,
+  onToggleFileShare,
   onCitationClick,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -916,10 +1055,12 @@ export const StoryView: React.FC<StoryViewProps> = ({
         </button>
       </div>
 
-      {/* Default directly to Full-Screen Story Mode with inside date/month filter */}
+      {/* Default directly to Full-Screen Story Mode with inside date/month filter & per-file sharing */}
       <StoryCardsGallery
         slides={snapshot.slides}
         workspace={workspace}
+        showFileShare={showStoryFileShare}
+        onToggleFileShare={onToggleFileShare}
         onCitationClick={onCitationClick}
         defaultMode="swipe"
       />

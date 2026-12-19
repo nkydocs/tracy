@@ -195,6 +195,7 @@ export interface AppSettings {
   showQuickFab: boolean;
   showBottomBadges: boolean;
   showInstallPrompt: boolean;
+  showStoryFileShare: boolean;
   speechLocale: string; // 'en-IN' | 'hi-IN' | 'en-US'
   currency: string;
 }

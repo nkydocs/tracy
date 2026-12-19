@@ -118,6 +118,7 @@ function default_app_settings(): array
         'showQuickFab' => true,
         'showBottomBadges' => true,
         'showInstallPrompt' => true,
+        'showStoryFileShare' => true,
         'speechLocale' => 'en-IN',
         'currency' => '₹',
     ];

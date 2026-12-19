@@ -676,9 +676,11 @@ export default function App() {
               <StoryView
                 workspace={workspace}
                 publishing={publishing}
+                showStoryFileShare={appSettings.showStoryFileShare}
                 onUpdatePrivacy={handleUpdatePrivacy}
                 onOpenPrivacyAudit={(snapshot) => setDrawer({ type: 'privacy', snapshot })}
                 onPublishShare={handlePublishShare}
+                onToggleFileShare={handleToggleFileShare}
                 onCitationClick={handleCitationClick}
               />
             )}

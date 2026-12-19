@@ -599,6 +599,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       { key: 'showQuickFab', label: 'Center + Quick Drawer Button', desc: 'Show or hide gold + button in bottom tabs dock' },
                       { key: 'showBottomBadges', label: 'Bottom Tab Count Badges', desc: 'Show or hide Vault & Thin-Evidence badges' },
                       { key: 'showInstallPrompt', label: 'Download & Install App (PWA)', desc: 'Show 1-time mobile/web install prompt & top Download button (auto-hides once installed)' },
+                      { key: 'showStoryFileShare', label: 'Share File Buttons in Story Mode', desc: 'Show or hide per-file public share & social links inside Story Mode' },
                     ].map((opt) => {
                       const on = Boolean(appSettings[opt.key as keyof AppSettings]);
                       return (
